@@ -58,6 +58,8 @@ final class KN_Core {
         add_action( 'set_object_terms', array( __CLASS__, 'guard_topics' ), 20, 6 );
         add_action( 'pre_get_posts', array( __CLASS__, 'scope_query' ) );
         add_filter( 'posts_where', array( __CLASS__, 'scope_read_where' ), 20, 2 );
+        add_filter( 'wp_count_posts', array( __CLASS__, 'own_counts' ), 10, 3 );
+        foreach ( self::types() as $type ) add_filter( 'views_edit-' . $type, array( __CLASS__, 'simple_views' ) );
         add_filter( 'ajax_query_attachments_args', array( __CLASS__, 'scope_media' ) );
         add_filter( 'upload_mimes', array( __CLASS__, 'upload_types' ) );
         add_action( 'admin_menu', array( __CLASS__, 'menus' ) );
@@ -539,6 +541,28 @@ final class KN_Core {
         $where .= " AND ($p.post_type NOT IN ('kn_event','kn_job','kn_news') OR (($p.post_status='publish' AND $public_owner) OR $own_content))";
         $where .= " AND ($p.post_type<>'kn_institution' OR $p.post_status='publish' OR $own_institution)";
         return $where;
+    }
+    /**
+     * The status line above the lists ("Alle (4) | Entwurf (1)"): WordPress counts straight in the database, past the scope of the lists.
+     * Institutions count only their own entries, so they neither see how many drafts others have nor numbers that do not match the list.
+     */
+    public static function own_counts( $counts, $type, $perm ) {
+        if ( ! in_array( $type, self::types(), true ) || ! self::simple_account() || ! is_object( $counts ) ) return $counts;
+        global $wpdb;
+        $org = self::org_id();
+        $own = clone $counts;
+        foreach ( array_keys( get_object_vars( $own ) ) as $status ) $own->$status = 0;
+        if ( ! $org ) return $own;
+        $rows = 'kn_institution' === $type
+            ? $wpdb->get_results( $wpdb->prepare( "SELECT post_status, COUNT(*) AS num_posts FROM {$wpdb->posts} WHERE ID = %d AND post_type = %s GROUP BY post_status", $org, $type ), ARRAY_A )
+            : $wpdb->get_results( $wpdb->prepare( "SELECT p.post_status, COUNT(DISTINCT p.ID) AS num_posts FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_kn_org' AND m.meta_value = %d WHERE p.post_type = %s GROUP BY p.post_status", $org, $type ), ARRAY_A );
+        foreach ( (array) $rows as $row ) $own->{$row['post_status']} = (int) $row['num_posts'];
+        return $own;
+    }
+    /** "Meine" would list the entries of the person, but entries belong to the institution and its list shows all of them (scope_query). */
+    public static function simple_views( $views ) {
+        if ( self::simple_account() ) unset( $views['mine'] );
+        return $views;
     }
     public static function scope_media( $args ) {
         if ( ! self::is_admin() && current_user_can( 'kn_access' ) ) {

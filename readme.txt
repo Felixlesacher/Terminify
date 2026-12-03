@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -118,6 +118,9 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.5.1 =
+* Fixed: the status line above the lists of events, jobs and news counted the entries of all institutions for institution accounts, for example "Entwurf (1)" for a draft of another institution, and the numbers did not match the list. Institutions now count only their own entries. The link "Meine" is gone for them, because entries belong to the institution and the list always shows all of them. Administrators see the counts of WordPress as before.
 
 = 1.5.0 =
 * New: institution accounts get a plain backend. After logging in they land on a start page "Was möchten Sie tun?" with large tiles (Veranstaltung eintragen, Stelle eintragen, Nachricht schreiben, Unsere Einrichtung, Hilfe) and lists of their next events (drafts without a date first) and open jobs (without expired ones). Accounts without an institution see a note and the help only. The start page replaces the WordPress dashboard; media library and import page leave their menu, the WordPress footer is hidden; the menu is short and in a fixed order (Startseite, Veranstaltungen, Stellen, Nachrichten, Unsere Einrichtung, Rundmails, Hilfe).
