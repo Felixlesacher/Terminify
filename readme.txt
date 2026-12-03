@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -115,9 +115,17 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 
 = Can I create recurring events? =
 
-Not in this version. Use "Duplicate event" to copy an event as a draft and adjust the date.
+Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.5.0 =
+* New: institution accounts get a plain backend. After logging in they land on a start page "Was möchten Sie tun?" with large tiles (Veranstaltung eintragen, Stelle eintragen, Nachricht schreiben, Unsere Einrichtung, Hilfe) and lists of their next events (drafts without a date first) and open jobs (without expired ones). Accounts without an institution see a note and the help only. The start page replaces the WordPress dashboard; media library and import page leave their menu, the WordPress footer is hidden; the menu is short and in a fixed order (Startseite, Veranstaltungen, Stellen, Nachrichten, Unsere Einrichtung, Rundmails, Hilfe).
+* New: events, jobs and news are entered with an assistant, one question per step (nine steps for events, eight for jobs, five for news). The preview stays on the right on wide screens and moves below on narrow ones. "Zurück" and "Weiter" lead through the steps, every step can be clicked directly, and "Prüfen" shows all entries with "Ändern" links and "fehlt noch" for missing required entries. After saving, a confirmation says in words where the entry stands and links to the website, a new entry and the start page. Errors and hints from the server open the step that needs a change and are read out by screen readers. A web address typed without "https://" gets it added; an invalid entry in another step opens that step with a message instead of blocking silently. "Zwischendurch speichern" keeps everything filled in so far, including a date without a time, and reports missing required entries only when publishing. The publish button follows a later publication date ("Veröffentlichung planen"). Administrators keep the "Klassische Ansicht".
+* New: date, start and end are separate fields; without an end the event lasts two hours, and an end on another day needs the tick "Endet an einem anderen Tag"; over several days without an end time it lasts until 23:59 on the last day (the end field then stays empty, and the preview shows both days). Older forms with one date-time field keep working. Events can take over the address of their institution with one click.
+* New: the help page is rewritten as short task chapters in plain language, with screenshots and numbered marks, "Mehr dazu" for details and a print button.
+* Changed: all backend texts address the reader as "Sie". The editor shows a calm toolbar (bold, italic, lists, link, undo) and drops boxes konstanth does not use (custom fields, comments, revisions, theme settings; for institutions also excerpt, slug and author). Larger text and fields with a clear focus ring; buttons in normal size. The backend uses the colours of the website (Goldlicht), also for the buttons, links, checkboxes and focus rings of WordPress on all konstanth screens (lists and mail pages included) and, for institutions, on every backend screen including the WordPress menu and toolbar. Delete links stay red.
+* The frontend and all e-mails are unchanged.
 
 = 1.4.0 =
 * New: a search bar above the lists of jobs, institutions and donations ("Stellen suchen", "Einrichtungen suchen", "Einrichtung suchen"). It finds title and text, the place, the institution and its category, so "Gesundheit" also finds the jobs of health institutions; every word must appear somewhere. Results are counted, "Suche zurücksetzen" clears the search, and paging keeps it. Works without JavaScript; search pages are not indexed. On by default, also on existing pages; the blocks have a switch "Suchleiste anzeigen", the shortcodes take search="0".

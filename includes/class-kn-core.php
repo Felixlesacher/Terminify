@@ -63,6 +63,14 @@ final class KN_Core {
         add_action( 'admin_menu', array( __CLASS__, 'menus' ) );
         add_action( 'admin_head', array( __CLASS__, 'hide_add_new' ) );
         add_action( 'add_meta_boxes', array( __CLASS__, 'meta_boxes' ) );
+        // After every other plugin and the theme: boxes that konstanth entries do not need leave the form.
+        add_action( 'add_meta_boxes', array( __CLASS__, 'tidy_meta_boxes' ), 99 );
+        add_filter( 'wp_editor_settings', array( __CLASS__, 'editor_settings' ), 10, 2 );
+        add_filter( 'login_redirect', array( __CLASS__, 'login_redirect' ), 10, 3 );
+        add_action( 'load-index.php', array( __CLASS__, 'skip_dashboard' ) );
+        add_action( 'admin_menu', array( __CLASS__, 'simple_menu' ), 99 );
+        add_filter( 'admin_footer_text', array( __CLASS__, 'simple_footer' ), 99 );
+        add_filter( 'update_footer', array( __CLASS__, 'simple_footer' ), 99 );
         add_action( 'edit_form_top', array( __CLASS__, 'focus_bar' ) );
         add_action( 'edit_form_after_title', array( __CLASS__, 'event_basics' ) );
         add_filter( 'admin_body_class', array( __CLASS__, 'focus_body_class' ) );
@@ -152,10 +160,28 @@ final class KN_Core {
         $d = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i', $value, wp_timezone() );
         return $d && $d->format( 'Y-m-d\TH:i' ) === $value ? $d->getTimestamp() : 0;
     }
+    /**
+     * Beginning and end from the form: the date with the times from and until (assistant), or the older fields start and end.
+     * Without an end time the event lasts two hours, over several days until the evening of the last one; an end on another day needs the tick and the end date.
+     */
+    public static function form_times( $f ) {
+        $text = static function ( $key ) use ( $f ) { return isset( $f[ $key ] ) && is_string( $f[ $key ] ) ? trim( $f[ $key ] ) : ''; };
+        if ( '' === $text( 'start_date' ) ) return array( self::parse_datetime( $f['start'] ?? '' ), self::parse_datetime( $f['end'] ?? '' ) );
+        $time = static function ( $value ) { return preg_match( '/^\d{2}:\d{2}$/D', $value ) ? $value : ''; };
+        $from = $time( $text( 'start_time' ) ); $until = $time( $text( 'end_time' ) );
+        $start = '' !== $from ? self::parse_datetime( $text( 'start_date' ) . 'T' . $from ) : 0;
+        if ( ! $start ) return array( 0, 0 );
+        $other_day = ! empty( $f['other_day'] ) && '' !== $text( 'end_date' );
+        if ( '' === $until && ! $other_day ) return array( $start, $start + 2 * HOUR_IN_SECONDS );
+        // Over several days without an end time, the event lasts until the end of its last day.
+        $end_date = $other_day ? $text( 'end_date' ) : $text( 'start_date' );
+        return array( $start, self::parse_datetime( $end_date . 'T' . ( '' !== $until ? $until : '23:59' ) ) );
+    }
     public static function validate_event( $data ) {
-        if ( empty( $data['start'] ) || empty( $data['end'] ) || (int) $data['end'] <= (int) $data['start'] ) return new WP_Error( 'kn_dates', 'Bitte einen gültigen Beginn und ein späteres Ende eingeben.' );
+        if ( empty( $data['start'] ) ) return new WP_Error( 'kn_dates', 'Es fehlen noch das Datum und die Uhrzeit, zu der die Veranstaltung beginnt.' );
+        if ( empty( $data['end'] ) || (int) $data['end'] <= (int) $data['start'] ) return new WP_Error( 'kn_dates', 'Das Ende liegt vor dem Beginn. Endet die Veranstaltung an einem anderen Tag, setzen Sie das Häkchen „Endet an einem anderen Tag“ und tragen Sie das Enddatum ein.' );
         $categories = isset( $data['categories'] ) && is_array( $data['categories'] ) ? $data['categories'] : array();
-        if ( count( $categories ) < 1 || count( $categories ) > 3 || count( array_unique( $categories ) ) !== count( $categories ) ) return new WP_Error( 'kn_categories', 'Bitte eine bis maximal drei unterschiedliche Themenkategorien wählen.' );
+        if ( count( $categories ) < 1 || count( $categories ) > 3 || count( array_unique( $categories ) ) !== count( $categories ) ) return new WP_Error( 'kn_categories', 'Wählen Sie ein bis drei Themen aus.' );
         return true;
     }
     public static function register() {
@@ -168,7 +194,7 @@ final class KN_Core {
         foreach ( $labels as $type => $label ) {
             $caps = array( 'edit_post' => 'edit_kn_item', 'read_post' => 'read_kn_item', 'delete_post' => 'delete_kn_item', 'edit_posts' => 'edit_kn_items', 'edit_others_posts' => 'edit_others_kn_items', 'publish_posts' => 'publish_kn_items', 'read_private_posts' => 'read_private_kn_items', 'delete_posts' => 'delete_kn_items', 'delete_private_posts' => 'delete_private_kn_items', 'delete_published_posts' => 'delete_published_kn_items', 'delete_others_posts' => 'delete_others_kn_items', 'edit_private_posts' => 'edit_private_kn_items', 'edit_published_posts' => 'edit_published_kn_items', 'create_posts' => 'kn_institution' === $type ? 'kn_manage_institutions' : 'create_kn_items' );
             register_post_type( $type, array(
-                'labels' => array( 'name' => $label[0], 'singular_name' => $label[1], 'add_new' => 'Neu hinzufügen', 'add_new_item' => $label[1] . ' erstellen', 'new_item' => 'Neue ' . $label[1], 'edit_item' => $label[1] . ' bearbeiten', 'search_items' => $label[0] . ' durchsuchen', 'not_found' => 'Keine Einträge gefunden.', 'featured_image' => $pictures[ $type ], 'set_featured_image' => $pictures[ $type ] . ' festlegen', 'remove_featured_image' => $pictures[ $type ] . ' entfernen', 'use_featured_image' => 'Als ' . $pictures[ $type ] . ' verwenden' ),
+                'labels' => array( 'name' => $label[0], 'singular_name' => $label[1], 'add_new' => 'Neu hinzufügen', 'add_new_item' => $label[1] . ' eintragen', 'new_item' => 'Neue ' . $label[1], 'edit_item' => $label[1] . ' bearbeiten', 'search_items' => $label[0] . ' durchsuchen', 'not_found' => 'Keine Einträge gefunden.', 'featured_image' => $pictures[ $type ], 'set_featured_image' => $pictures[ $type ] . ' auswählen', 'remove_featured_image' => $pictures[ $type ] . ' entfernen', 'use_featured_image' => 'Als ' . $pictures[ $type ] . ' verwenden' ),
                 'public' => true, 'show_ui' => true, 'show_in_menu' => 'konstanth', 'show_in_rest' => false, 'exclude_from_search' => false,
                 'supports' => array( 'title', 'editor', 'thumbnail', 'excerpt', 'revisions' ), 'capability_type' => array( 'kn_item', 'kn_items' ), 'capabilities' => $caps, 'map_meta_cap' => true,
                 'has_archive' => false, 'rewrite' => array( 'slug' => array( 'kn_event' => 'termin', 'kn_job' => 'stelle', 'kn_institution' => 'institution', 'kn_news' => 'nachricht' )[ $type ] ),
@@ -291,8 +317,9 @@ final class KN_Core {
         if ( 'kn_event' !== $type ) return true;
         $topics = isset( $_POST['kn_topics'] ) && is_array( $_POST['kn_topics'] ) ? array_map( 'absint', $_POST['kn_topics'] ) : array();
         $known = get_terms( array( 'taxonomy' => 'kn_topic', 'hide_empty' => false, 'fields' => 'ids' ) );
-        if ( is_wp_error( $known ) || count( array_intersect( $topics, $known ) ) !== count( $topics ) ) return new WP_Error( 'kn_categories', 'Bitte ausschließlich die vorgegebenen Kategorien auswählen.' );
-        return self::validate_event( array( 'start' => self::parse_datetime( $f['start'] ?? '' ), 'end' => self::parse_datetime( $f['end'] ?? '' ), 'categories' => $topics ) );
+        if ( is_wp_error( $known ) || count( array_intersect( $topics, $known ) ) !== count( $topics ) ) return new WP_Error( 'kn_categories', 'Wählen Sie nur Themen aus der Liste.' );
+        list( $start, $end ) = self::form_times( $f );
+        return self::validate_event( array( 'start' => $start, 'end' => $end, 'categories' => $topics ) );
     }
     public static function prepare_post( $data, $postarr, $raw, $update ) {
         if ( ! in_array( $data['post_type'], self::types(), true ) || self::$trusted ) return $data;
@@ -302,12 +329,12 @@ final class KN_Core {
         }
         if ( 'kn_event' === $data['post_type'] && in_array( $data['post_status'], array( 'publish', 'future' ), true ) && self::submitted( (int) ( $postarr['ID'] ?? 0 ) ) ) {
             $valid = self::form_errors( 'kn_event' );
-            if ( is_wp_error( $valid ) ) { $data['post_status'] = 'draft'; self::error( $valid->get_error_message() . ' Der Eintrag bleibt als Entwurf gespeichert.' ); }
+            if ( is_wp_error( $valid ) ) { $data['post_status'] = 'draft'; self::error( $valid->get_error_message() . ' Der Eintrag bleibt als Entwurf gespeichert.', 'kn_dates' === $valid->get_error_code() ? 'wann' : 'themen' ); }
         }
         if ( in_array( $data['post_status'], array( 'publish', 'future' ), true ) && 'kn_institution' !== $data['post_type'] ) {
             $existing = ! empty( $postarr['ID'] ) ? self::owner( (int) $postarr['ID'] ) : 0;
             $selected = self::is_admin() && isset( $_POST['kn_org'] ) ? absint( $_POST['kn_org'] ) : ( $existing ?: self::org_id() );
-            if ( ! $selected || 'kn_institution' !== get_post_type( $selected ) ) { $data['post_status'] = 'draft'; self::error( 'Bitte zuerst eine verantwortliche Institution zuordnen. Der Inhalt bleibt ein Entwurf.' ); }
+            if ( ! $selected || 'kn_institution' !== get_post_type( $selected ) ) { $data['post_status'] = 'draft'; self::error( 'Bitte zuerst eine verantwortliche Institution zuordnen. Der Inhalt bleibt ein Entwurf.', 'titel' ); }
         }
         return $data;
     }
@@ -373,13 +400,13 @@ final class KN_Core {
                 update_post_meta( $id, '_kn_country', $country ); update_post_meta( $id, '_kn_region', $region );
                 // Germany has five-digit postcodes, Switzerland and Austria four; a mismatch is stored but pointed out.
                 $zip = (string) get_post_meta( $id, '_kn_zip', true ); $digits = 'DE' === $country ? 5 : ( $country ? 4 : 0 );
-                if ( $digits && '' !== $zip && ! preg_match( '/^\d{' . $digits . '}$/', $zip ) ) self::error( 'Die Postleitzahl „' . $zip . '“ passt nicht zu ' . self::COUNTRIES[ $country ] . ': Dort hat sie ' . $digits . ' Ziffern. Bitte prüfen.' );
+                if ( $digits && '' !== $zip && ! preg_match( '/^\d{' . $digits . '}$/', $zip ) ) self::error( 'Die Postleitzahl „' . $zip . '“ passt nicht zu ' . self::COUNTRIES[ $country ] . ': Dort hat sie ' . $digits . ' Ziffern. Bitte prüfen.', 'wo' );
             }
             // Admission: no information, free, or a price as text (currencies and reductions differ). A price without text falls back to no information.
             if ( 'kn_event' === $post->post_type && array_key_exists( 'price_mode', $fields ) ) {
                 $mode = is_scalar( $fields['price_mode'] ) && in_array( $fields['price_mode'], array( 'free', 'paid' ), true ) ? $fields['price_mode'] : '';
                 $price = isset( $fields['price'] ) && is_scalar( $fields['price'] ) ? mb_substr( sanitize_text_field( $fields['price'] ), 0, 120 ) : '';
-                if ( 'paid' === $mode && '' === $price ) { $mode = ''; self::error( 'Bitte einen Eintrittspreis eintragen oder „Kostenlos“ wählen. Der Eintritt steht jetzt auf „Keine Angabe“.' ); }
+                if ( 'paid' === $mode && '' === $price ) { $mode = ''; self::error( 'Bitte einen Eintrittspreis eintragen oder „Kostenlos“ wählen. Der Eintritt steht jetzt auf „Keine Angabe“.', 'eintritt' ); }
                 update_post_meta( $id, '_kn_price_mode', $mode ); update_post_meta( $id, '_kn_price', $price );
             }
             // Flyer (image or PDF) and banner (image) come from the media library; an empty field removes them. Wrong types are not stored (administrators included).
@@ -389,7 +416,7 @@ final class KN_Core {
                 $file = absint( $fields[ $field ] );
                 if ( ! $file ) delete_post_meta( $id, '_kn_' . $field );
                 elseif ( 'attachment' === get_post_type( $file ) && in_array( get_post_mime_type( $file ), $rule[0], true ) ) update_post_meta( $id, '_kn_' . $field, $file );
-                else self::error( $rule[1] );
+                else self::error( $rule[1], 'flyer' === $field ? 'bild' : '' );
             }
             $mail_mode = ! empty( $_POST['kn_send_mail'] ) && isset( $fields['mail_mode'] ) && in_array( $fields['mail_mode'], array( 'immediate', 'delayed' ), true ) ? $fields['mail_mode'] : 'none';
             update_post_meta( $id, '_kn_mail_mode', $mail_mode );
@@ -397,10 +424,15 @@ final class KN_Core {
             if ( 'kn_event' === $post->post_type ) update_post_meta( $id, '_kn_cancelled', ! empty( $fields['cancelled'] ) ? '1' : '' );
             if ( 'kn_institution' === $post->post_type && self::is_admin() ) self::system_write( function () use ( $id ) { update_post_meta( $id, '_kn_mail_blocked', empty( $_POST['kn_mail_blocked'] ) ? '' : '1' ); } );
             if ( 'kn_event' === $post->post_type ) {
-                $valid = self::form_errors( 'kn_event' );
-                if ( is_wp_error( $valid ) ) { self::error( $valid->get_error_message() ); do_action( 'kn_content_saved', $id ); return; }
-                update_post_meta( $id, '_kn_start', self::parse_datetime( $fields['start'] ?? '' ) );
-                update_post_meta( $id, '_kn_end', self::parse_datetime( $fields['end'] ?? '' ) );
+                // Whatever is filled in is kept, also in a draft saved halfway. Missing details only count when publishing (prepare_post).
+                list( $start, $end ) = self::form_times( $fields );
+                foreach ( array( '_kn_start' => $start, '_kn_end' => $end ) as $key => $value ) { if ( $value ) update_post_meta( $id, $key, $value ); else delete_post_meta( $id, $key ); }
+                // A date without a time is no point in time yet; the form shows it again until the time is added.
+                $when = array();
+                foreach ( array( 'start_date' => '/^\d{4}-\d{2}-\d{2}$/D', 'start_time' => '/^\d{2}:\d{2}$/D', 'end_time' => '/^\d{2}:\d{2}$/D', 'end_date' => '/^\d{4}-\d{2}-\d{2}$/D' ) as $key => $pattern ) {
+                    if ( isset( $fields[ $key ] ) && is_string( $fields[ $key ] ) && preg_match( $pattern, trim( $fields[ $key ] ) ) ) $when[ $key ] = trim( $fields[ $key ] );
+                }
+                if ( ! $start && $when ) update_post_meta( $id, '_kn_when_draft', $when + array( 'other_day' => empty( $fields['other_day'] ) ? '' : '1' ) ); else delete_post_meta( $id, '_kn_when_draft' );
                 $topics = isset( $_POST['kn_topics'] ) && is_array( $_POST['kn_topics'] ) ? array_map( 'absint', $_POST['kn_topics'] ) : array();
                 $known = get_terms( array( 'taxonomy' => 'kn_topic', 'hide_empty' => false, 'fields' => 'ids' ) );
                 if ( ! is_wp_error( $known ) ) wp_set_object_terms( $id, array_values( array_intersect( $topics, $known ) ), 'kn_topic' );
@@ -520,11 +552,11 @@ final class KN_Core {
     public static function menus() {
         add_menu_page( 'konstanth', 'konstanth', 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ), 'dashicons-calendar-alt', 26 );
         // Shortcodes are for whoever builds the website; institution accounts get a plain overview.
-        $overview = self::is_admin() ? 'Übersicht & Shortcodes' : 'Übersicht';
+        $overview = self::is_admin() ? 'Übersicht & Shortcodes' : 'Startseite';
         add_submenu_page( 'konstanth', $overview, $overview, 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ) );
         add_submenu_page( 'konstanth', 'Rundmails', 'Rundmails', 'kn_access', 'kn-mail', array( 'KN_Mail', 'render_admin' ) );
         add_submenu_page( 'konstanth', 'Alte Mailtexte importieren', 'Mailtexte importieren', 'kn_access', 'kn-import', array( __CLASS__, 'import_page' ) );
-        add_submenu_page( 'konstanth', 'Anleitung', 'Anleitung', 'kn_access', 'kn-guide', array( 'KN_Guide', 'render' ) );
+        add_submenu_page( 'konstanth', 'Hilfe', 'Hilfe', 'kn_access', 'kn-guide', array( 'KN_Guide', 'render' ) );
         add_submenu_page( 'konstanth', 'Brevo & Versand', 'Brevo & Versand', 'manage_options', 'kn-settings', array( 'KN_Mail', 'render_settings' ) );
         add_submenu_page( 'konstanth', 'Darstellung', 'Darstellung', 'manage_options', 'kn-display', array( __CLASS__, 'display_page' ) );
         // WordPress adds no "new" page for post types inside a plugin menu and then checks post-new.php against
@@ -538,19 +570,26 @@ final class KN_Core {
         foreach ( $submenu['konstanth'] ?? array() as $index => $item ) if ( 0 === strpos( $item[2], 'post-new.php?post_type=' ) ) unset( $submenu['konstanth'][ $index ] );
         if ( 'post-new.php' === $pagenow && in_array( $typenow, self::types(), true ) ) $submenu_file = 'edit.php?post_type=' . $typenow;
     }
+    /** A screen of konstanth: its entries, lists and own pages. */
+    private static function own_screen( $screen ) {
+        return $screen && ( in_array( $screen->post_type, self::types(), true ) || false !== strpos( $screen->id, 'kn-' ) || false !== strpos( $screen->id, 'konstanth' ) );
+    }
     public static function admin_assets() {
         $screen = get_current_screen();
-        if ( ! $screen || ( ! in_array( $screen->post_type, self::types(), true ) && false === strpos( $screen->id, 'kn-' ) && false === strpos( $screen->id, 'konstanth' ) ) ) return;
+        $own = self::own_screen( $screen );
+        // Institution accounts get the colours of the website on every screen (profile, media); the scripts only where konstanth works.
+        if ( ! $own && ! ( $screen && self::simple_account() ) ) return;
         // Version plus file time, so browsers pick up changed admin files right after an update.
         $version = function ( $file ) { return KN_VERSION . ( is_file( KN_PATH . 'assets/' . $file ) ? '.' . filemtime( KN_PATH . 'assets/' . $file ) : '' ); };
         wp_enqueue_style( 'kn-admin', KN_URL . 'assets/admin.css', array(), $version( 'admin.css' ) );
+        if ( ! $own ) return;
         if ( ( ( 'kn_event' === $screen->post_type && 'post' === $screen->base ) || false !== strpos( $screen->id, 'kn-display' ) ) && current_user_can( 'upload_files' ) ) wp_enqueue_media();
         wp_enqueue_script( 'kn-admin', KN_URL . 'assets/admin.js', array(), $version( 'admin.js' ), true );
     }
     public static function meta_boxes() {
         foreach ( self::types() as $type ) add_meta_box( 'kn-details', 'kn_institution' === $type ? 'Institutionsprofil' : 'Angaben für die Veröffentlichung', array( __CLASS__, 'details_box' ), $type, 'normal', 'high' );
         foreach ( array( 'kn_event', 'kn_job', 'kn_news' ) as $type ) add_meta_box( 'kn-mail-box', 'Website & Rundmail', array( __CLASS__, 'mail_box' ), $type, 'side', 'high' );
-        add_meta_box( 'kn-internal', 'Interne Hinweise · nur deine Einrichtung', array( __CLASS__, 'internal_box' ), 'kn_event', 'normal', 'default' );
+        add_meta_box( 'kn-internal', 'Interne Hinweise (nur für Ihre Einrichtung)', array( __CLASS__, 'internal_box' ), 'kn_event', 'normal', 'default' );
     }
     /** Address block: street, postcode and town side by side, then country and the regions of that country (admin.js hides the others). */
     private static function address_fields( $post ) {
@@ -582,22 +621,45 @@ final class KN_Core {
         echo '<div class="kn-field kn-media-field" data-kn-media data-kn-types="' . esc_attr( implode( ',', $types ) ) . '" data-kn-noun="' . esc_attr( $noun ) . '"><span class="kn-field-title" id="' . esc_attr( $id ) . '-label">' . esc_html( $label ) . '</span>';
         echo '<input type="hidden" id="' . esc_attr( $id ) . '" class="kn-media-input" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ? $value : '' ) . '">';
         echo '<img class="kn-media-preview" alt=""' . ( $is_image ? ' src="' . esc_url( (string) wp_get_attachment_image_url( $value, 'medium' ) ) . '"' : ' hidden' ) . '>';
-        echo '<p class="kn-flyer-row"><span class="kn-media-name" aria-live="polite">' . esc_html( $value ? ( $file ? wp_basename( $file ) : get_the_title( $value ) ) : 'Kein ' . $noun . ' ausgewählt' ) . '</span> <button type="button" class="button kn-media-choose" aria-describedby="' . esc_attr( $id ) . '-label">' . esc_html( $value ? 'Anderen ' . $noun . ' wählen' : $noun . ' auswählen' ) . '</button> <button type="button" class="button-link kn-flyer-remove kn-media-remove"' . ( $value ? '' : ' hidden' ) . '>Entfernen</button></p>';
+        echo '<p class="kn-flyer-row"><span class="kn-media-name" aria-live="polite">' . esc_html( $value ? ( $file ? wp_basename( $file ) : get_the_title( $value ) ) : 'Kein ' . $noun . ' ausgewählt' ) . '</span> <button type="button" class="button kn-media-choose" aria-describedby="' . esc_attr( $id ) . '-label">' . esc_html( $value ? 'Anderen ' . $noun . ' wählen' : $noun . ' auswählen' ) . '</button> <button type="button" class="button-link button-link-delete kn-flyer-remove kn-media-remove"' . ( $value ? '' : ' hidden' ) . '>Entfernen</button></p>';
         echo '<span class="description">' . esc_html( $hint ) . '</span></div>';
     }
     /** Date, place and topics of an event, right below the title: they are what organizers fill in first. */
     public static function event_basics( $post ) {
         if ( 'kn_event' !== $post->post_type ) return;
-        echo '<div class="kn-focus-section" id="kn-section-when"><h2 class="kn-focus-section-title">Wann</h2><div class="kn-field-grid">'; self::input( $post, 'start', 'Beginn *', 'datetime-local', 'Zeitzone: ' . wp_timezone_string() ); self::input( $post, 'end', 'Ende *', 'datetime-local' ); echo '</div></div>';
-        echo '<div class="kn-focus-section" id="kn-section-where"><h2 class="kn-focus-section-title">Wo</h2>'; self::input( $post, 'location', 'Name des Ortes (optional)', 'text', 'Zum Beispiel „Atelier im Zweighaus“ oder „Großer Saal“.' ); self::address_fields( $post ); echo '</div>';
+        // Date and times as separate fields: typing works, the calendar is optional. The end defaults to two hours later.
+        $start = (int) get_post_meta( $post->ID, '_kn_start', true ); $end = (int) get_post_meta( $post->ID, '_kn_end', true );
+        $other_day = $start && $end && wp_date( 'Y-m-d', $start ) !== wp_date( 'Y-m-d', $end );
+        // A draft saved with a date but without a time keeps what was typed.
+        $draft = $start ? array() : get_post_meta( $post->ID, '_kn_when_draft', true );
+        $draft = is_array( $draft ) ? $draft : array();
+        $value = static function ( $key, $fallback ) use ( $draft ) { return isset( $draft[ $key ] ) && is_string( $draft[ $key ] ) ? $draft[ $key ] : $fallback; };
+        if ( ! empty( $draft['other_day'] ) ) $other_day = true;
+        // Over several days 23:59 is what an empty end means; the field stays empty, so removing the tick brings back the two hours.
+        $open_end = $other_day && $end && '23:59' === wp_date( 'H:i', $end );
+        echo '<div class="kn-focus-section" id="kn-section-when"><h2 class="kn-focus-section-title">Wann</h2>';
+        echo '<p class="kn-field"><label for="kn-start-date">Datum</label><input type="date" id="kn-start-date" name="kn_fields[start_date]" value="' . esc_attr( $start ? wp_date( 'Y-m-d', $start ) : $value( 'start_date', '' ) ) . '" aria-describedby="kn-start-date-hint"><span class="description" id="kn-start-date-hint">Tippen Sie das Datum ein, zum Beispiel 24.12.2026, oder wählen Sie es im Kalender.</span></p>';
+        echo '<div class="kn-field-grid kn-field-grid-times"><p class="kn-field"><label for="kn-start-time">Beginn</label><input type="time" id="kn-start-time" name="kn_fields[start_time]" value="' . esc_attr( $start ? wp_date( 'H:i', $start ) : $value( 'start_time', '' ) ) . '"></p>';
+        echo '<p class="kn-field"><label for="kn-end-time">Ende (freiwillig)</label><input type="time" id="kn-end-time" name="kn_fields[end_time]" value="' . esc_attr( $end && ! $open_end ? wp_date( 'H:i', $end ) : ( $end ? '' : $value( 'end_time', '' ) ) ) . '" aria-describedby="kn-end-time-hint"><span class="description" id="kn-end-time-hint">Ohne Angabe gilt: zwei Stunden nach Beginn, bei mehreren Tagen bis 23:59 Uhr am Enddatum.</span></p></div>';
+        echo '<p class="kn-field kn-check"><label><input type="checkbox" name="kn_fields[other_day]" value="1" data-kn-other-day ' . checked( $other_day, true, false ) . '> Endet an einem anderen Tag</label></p>';
+        echo '<p class="kn-field" data-kn-end-date' . ( $other_day ? '' : ' hidden' ) . '><label for="kn-end-date">Enddatum</label><input type="date" id="kn-end-date" name="kn_fields[end_date]" value="' . esc_attr( $other_day && $end ? wp_date( 'Y-m-d', $end ) : $value( 'end_date', '' ) ) . '"></p></div>';
+        echo '<div class="kn-focus-section" id="kn-section-where"><h2 class="kn-focus-section-title">Wo</h2>';
+        // One click fills in the address of the own institution; most events take place there.
+        $org = self::owner( $post->ID ) ?: self::org_id();
+        if ( $org && 'kn_institution' === get_post_type( $org ) ) {
+            $address = array( 'location' => get_the_title( $org ) );
+            foreach ( array( 'address', 'zip', 'city', 'country', 'region' ) as $key ) $address[ $key ] = (string) get_post_meta( $org, '_kn_' . $key, true );
+            if ( '' !== $address['address'] . $address['city'] ) echo '<p class="kn-field"><button type="button" class="button kn-big-button" data-kn-org-address="' . esc_attr( wp_json_encode( $address ) ) . '">Adresse unserer Einrichtung übernehmen</button><span class="description">' . esc_html( get_the_title( $org ) . ', ' . trim( $address['address'] . ', ' . $address['zip'] . ' ' . $address['city'], ', ' ) ) . '</span></p>';
+        }
+        self::input( $post, 'location', 'Name des Ortes (freiwillig)', 'text', 'Zum Beispiel „Atelier im Zweighaus“ oder „Großer Saal“.' ); self::address_fields( $post ); echo '</div>';
         $mode = (string) get_post_meta( $post->ID, '_kn_price_mode', true );
-        echo '<div class="kn-focus-section" id="kn-section-price"><h2 class="kn-focus-section-title">Eintritt</h2><fieldset class="kn-segment" data-kn-price-mode><legend>Eintrittspreis</legend>' . implode( '', array_map( function ( $value, $label ) use ( $mode ) { return '<label><input type="radio" name="kn_fields[price_mode]" value="' . esc_attr( $value ) . '" ' . checked( $mode, $value, false ) . '><span>' . esc_html( $label ) . '</span></label>'; }, array( '', 'free', 'paid' ), array( 'Keine Angabe', 'Kostenlos', 'Preis' ) ) ) . '</fieldset>';
+        echo '<div class="kn-focus-section" id="kn-section-price"><h2 class="kn-focus-section-title">Eintritt</h2><fieldset class="kn-segment" data-kn-price-mode><legend>Eintritt</legend>' . implode( '', array_map( function ( $value, $label ) use ( $mode ) { return '<label><input type="radio" name="kn_fields[price_mode]" value="' . esc_attr( $value ) . '" ' . checked( $mode, $value, false ) . '><span>' . esc_html( $label ) . '</span></label>'; }, array( '', 'free', 'paid' ), array( 'Keine Angabe', 'Kostenlos', 'Mit Preis' ) ) ) . '</fieldset>';
         echo '<div data-kn-price-text>'; self::input( $post, 'price', 'Preis', 'text', 'Zum Beispiel „15 €, ermäßigt 10 €“ oder „20 CHF“. Erscheint auf der Veranstaltungsseite, in der Rundmail und in der Kalenderdatei.' ); echo '</div></div>';
         echo '<div class="kn-focus-section" id="kn-section-topics"><h2 class="kn-focus-section-title">Themen</h2>';
-            echo '<fieldset class="kn-topic-choices"><legend>Themenkategorien * · maximal 3</legend>';
+            echo '<fieldset class="kn-topic-choices"><legend>Themen (ein bis drei)</legend>';
             $chosen = wp_get_object_terms( $post->ID, 'kn_topic', array( 'fields' => 'ids' ) );
             foreach ( KN_Categories::terms( 'kn_topic' ) as $term ) echo '<label><input type="checkbox" name="kn_topics[]" value="' . (int) $term->term_id . '" ' . checked( ! is_wp_error( $chosen ) && in_array( (int) $term->term_id, $chosen, true ), true, false ) . '> <span class="kn-swatch" style="background:' . esc_attr( $term->kn_bg ) . ';color:' . esc_attr( $term->kn_ink ) . '">' . esc_html( $term->name ) . '</span></label>';
-            echo '<p class="description" id="kn-category-feedback" aria-live="polite">Eine bis drei Kategorien auswählen.</p></fieldset>';
+            echo '<p class="description" id="kn-category-feedback" aria-live="polite">Wählen Sie ein bis drei Themen.</p></fieldset>';
         echo '</div>';
     }
     private static function focus_screen() {
@@ -605,14 +667,63 @@ final class KN_Core {
         return $screen && 'post' === $screen->base && in_array( $screen->post_type, self::types(), true );
     }
     /** konstanth editors open in the focus layout (admin.css): no WordPress bars, a toolbar on top, the form left and a preview right. */
-    public static function focus_body_class( $classes ) { return self::focus_screen() ? $classes . ' kn-focus' : $classes; }
+    public static function focus_body_class( $classes ) {
+        if ( self::simple_account() ) $classes .= ' kn-simple';
+        // Every screen of konstanth (also lists and the mail pages for administrators) uses the colours of the website.
+        if ( self::own_screen( function_exists( 'get_current_screen' ) ? get_current_screen() : null ) ) $classes .= ' kn-screen';
+        return self::focus_screen() ? $classes . ' kn-focus' : $classes;
+    }
+    /** Institution accounts get the plain backend: own start page, short menu, larger text. */
+    public static function simple_account() { return get_current_user_id() && current_user_can( 'kn_access' ) && ! self::is_admin(); }
+    /** WordPress and theme boxes that konstanth entries do not use. The publish box stays: its buttons do the saving. */
+    public static function tidy_meta_boxes() {
+        // Administrators keep excerpt, address part and author (the classic view uses them); nobody needs the rest here.
+        $boxes = array( 'postcustom' => 'normal', 'commentstatusdiv' => 'normal', 'commentsdiv' => 'normal', 'revisionsdiv' => 'normal', '_kad_classic_meta_control' => 'side' );
+        if ( self::simple_account() ) $boxes += array( 'postexcerpt' => 'normal', 'slugdiv' => 'normal', 'authordiv' => 'normal' );
+        foreach ( self::types() as $type ) foreach ( $boxes as $box => $context ) remove_meta_box( $box, $type, $context );
+    }
+    /** The description gets a calm toolbar: bold, italic, lists, link, undo. No media button, no code tab. */
+    public static function editor_settings( $settings, $editor_id ) {
+        $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+        if ( 'content' !== $editor_id || ! $screen || ! in_array( $screen->post_type, self::types(), true ) ) return $settings;
+        $settings['media_buttons'] = false;
+        $settings['quicktags'] = false;
+        $settings['tinymce'] = array( 'toolbar1' => 'bold,italic,bullist,numlist,link,unlink,undo,redo', 'toolbar2' => '', 'toolbar3' => '', 'toolbar4' => '', 'statusbar' => false );
+        return $settings;
+    }
+    /** After the login institution accounts land on their start page. */
+    public static function login_redirect( $to, $requested, $user ) {
+        return $user instanceof WP_User && user_can( $user, 'kn_access' ) && ! user_can( $user, 'manage_options' ) && ( '' === $requested || admin_url() === $requested || admin_url( 'index.php' ) === $requested ) ? admin_url( 'admin.php?page=konstanth' ) : $to;
+    }
+    /** The WordPress dashboard has nothing for institution accounts; their start page replaces it. */
+    public static function skip_dashboard() {
+        if ( self::simple_account() ) { wp_safe_redirect( admin_url( 'admin.php?page=konstanth' ) ); exit; }
+    }
+    /** A short menu for institution accounts: start page, their entries, their profile, mails and help. */
+    public static function simple_menu() {
+        if ( ! self::simple_account() ) return;
+        global $submenu;
+        remove_menu_page( 'index.php' );
+        remove_menu_page( 'upload.php' );
+        remove_submenu_page( 'konstanth', 'kn-import' );
+        remove_submenu_page( 'konstanth', 'edit.php?post_type=kn_institution' );
+        $org = self::org_id();
+        if ( $org ) add_submenu_page( 'konstanth', 'Unsere Einrichtung', 'Unsere Einrichtung', 'kn_access', 'post.php?post=' . $org . '&action=edit' );
+        // Fixed order: start page, the entries, the own institution, mails, help.
+        $rank = array( 'konstanth' => 0, 'edit.php?post_type=kn_event' => 1, 'edit.php?post_type=kn_job' => 2, 'edit.php?post_type=kn_news' => 3, 'post.php?post=' . $org . '&action=edit' => 4, 'kn-mail' => 5, 'kn-guide' => 9 );
+        $items = array_values( $submenu['konstanth'] ?? array() );
+        usort( $items, function ( $a, $b ) use ( $rank ) { return ( $rank[ $a[2] ] ?? 6 ) <=> ( $rank[ $b[2] ] ?? 6 ); } );
+        $submenu['konstanth'] = $items;
+    }
+    /** The WordPress footer (thanks line and version number) says nothing to institution accounts. */
+    public static function simple_footer( $text ) { return self::simple_account() ? '' : $text; }
     /** Recommended picture formats, shown below the featured image box. */
     public static function picture_hint( $type ) {
         $hints = array(
-            'kn_event' => 'Querformat 16:9, am besten 1600 × 900 Pixel (mindestens 1200 × 675), als JPG oder WebP. Erscheint auf der Veranstaltungsseite, in den Übersichten und in der Rundmail.',
-            'kn_job' => 'Querformat 16:9, am besten 1600 × 900 Pixel (mindestens 1200 × 675), als JPG oder WebP. Erscheint bei der Stelle, in der Stellenbörse und in der Rundmail.',
-            'kn_news' => 'Querformat 16:9, am besten 1600 × 900 Pixel (mindestens 1200 × 675), als JPG oder WebP. Erscheint bei der Nachricht, in der Übersicht und in der Rundmail.',
-            'kn_institution' => 'Quadratisch, am besten 800 × 800 Pixel (mindestens 400 × 400), als PNG mit transparentem Hintergrund oder als JPG. Das Logo wird klein und rund angezeigt; lass rund um das Motiv etwas Rand.',
+            'kn_event' => 'Am besten ein Foto im Querformat. Es erscheint auf der Veranstaltungsseite, in den Übersichten und in der Rundmail.',
+            'kn_job' => 'Am besten ein Foto im Querformat. Es erscheint bei der Stelle, in der Stellenbörse und in der Rundmail.',
+            'kn_news' => 'Am besten ein Foto im Querformat. Es erscheint bei der Nachricht, in der Übersicht und in der Rundmail.',
+            'kn_institution' => 'Ihr Logo, am besten quadratisch. Es wird klein und rund gezeigt. Lassen Sie deshalb rund um das Motiv etwas Rand.',
         );
         return $hints[ $type ] ?? '';
     }
@@ -624,10 +735,24 @@ final class KN_Core {
         if ( ! in_array( $post->post_type, self::types(), true ) ) return;
         $type = get_post_type_object( $post->post_type ); $list = admin_url( 'edit.php?post_type=' . $post->post_type );
         $org = 'kn_institution' === $post->post_type ? 0 : ( self::owner( $post->ID ) ?: self::org_id() );
-        $states = array( 'publish' => 'Veröffentlicht', 'future' => 'Geplant', 'pending' => 'Zur Prüfung', 'private' => 'Privat' );
-        $state = $states[ $post->post_status ] ?? 'Entwurf';
-        echo '<div class="kn-focus-bar"><a class="kn-focus-back" href="' . esc_url( $list ) . '">‹ ' . esc_html( $type->labels->name ) . '</a><div class="kn-focus-heading"><strong>' . esc_html( 'auto-draft' === $post->post_status ? $type->labels->new_item : $type->labels->edit_item ) . '</strong><span>' . esc_html( ( $org ? get_the_title( $org ) . ' · ' : '' ) . $state ) . '</span></div><div class="kn-focus-actions">';
-        echo '<button type="button" class="kn-focus-btn kn-focus-mode" data-kn-focus-toggle hidden>Klassische Ansicht</button><a class="kn-focus-btn kn-focus-cancel" href="' . esc_url( $list ) . '">Abbrechen</a><button type="button" class="kn-focus-btn" data-kn-click="#save-post" hidden>Entwurf sichern</button><button type="button" class="kn-focus-btn kn-focus-primary" data-kn-click="#publish" hidden>Veröffentlichen</button></div></div>';
+        $states = array( 'publish' => 'auf der Website', 'future' => 'geplant', 'pending' => 'zur Prüfung', 'private' => 'privat' );
+        $state = $states[ $post->post_status ] ?? 'noch nicht auf der Website';
+        // Institution accounts always find their way back to the start page; administrators to the list.
+        $back = self::is_admin() ? array( $list, $type->labels->name ) : array( admin_url( 'admin.php?page=konstanth' ), 'Zur Startseite' );
+        $guide = admin_url( 'admin.php?page=kn-guide' ) . ( self::GUIDE_ANCHORS[ $post->post_type ] ?? '' );
+        // The own profile is called the same as in the menu.
+        $heading = 'kn_institution' === $post->post_type && ! self::is_admin() ? 'Unsere Einrichtung' : ( 'auto-draft' === $post->post_status ? $type->labels->new_item : $type->labels->edit_item );
+        echo '<div class="kn-focus-bar"><a class="kn-focus-back" href="' . esc_url( $back[0] ) . '">‹ ' . esc_html( $back[1] ) . '</a><div class="kn-focus-heading"><strong>' . esc_html( $heading ) . '</strong><span>' . esc_html( ( $org ? get_the_title( $org ) . ' · ' : '' ) . $state ) . '</span></div><div class="kn-focus-actions">';
+        if ( self::is_admin() ) echo '<button type="button" class="kn-focus-btn kn-focus-mode" data-kn-focus-toggle hidden>Klassische Ansicht</button>';
+        echo '<a class="kn-focus-btn kn-focus-help" href="' . esc_url( $guide ) . '" target="_blank" rel="noopener">Hilfe<span class="kn-sr"> (öffnet ein neues Fenster)</span></a>';
+        // Events, jobs and news are saved at the end of the assistant; the institution profile keeps its buttons on top.
+        if ( 'kn_institution' === $post->post_type ) echo '<button type="button" class="kn-focus-btn" data-kn-click="#save-post" hidden>Speichern</button><button type="button" class="kn-focus-btn kn-focus-primary" data-kn-click="#publish" hidden>Veröffentlichen</button>';
+        echo '</div></div>';
+        if ( 'kn_institution' !== $post->post_type ) {
+            echo '<div class="kn-wizard" data-kn-wizard="' . esc_attr( $post->post_type ) . '" data-kn-status="' . esc_attr( $post->post_status ) . '" data-kn-start="' . esc_url( admin_url( 'admin.php?page=konstanth' ) ) . '" data-kn-new="' . esc_url( admin_url( 'post-new.php?post_type=' . $post->post_type ) ) . '" hidden></div>';
+            $done = self::done_message( $post );
+            if ( '' !== $done ) echo '<div class="kn-done" role="status" hidden>' . $done . '</div>';
+        }
         $default = (int) get_option( 'kn_banner_default', 0 );
         $default_url = 'kn_event' === $post->post_type && $default && in_array( get_post_mime_type( $default ), self::IMAGE_TYPES, true ) ? (string) wp_get_attachment_image_url( $default, 'large' ) : '';
         $org_name = $org ? get_the_title( $org ) : '';
@@ -645,26 +770,48 @@ final class KN_Core {
             if ( 'kn_job' === $post->post_type ) echo '<dl class="kn-pv-facts"><div data-kn-pv-row="location"><dt>Arbeitsort</dt><dd data-kn-pv-field="location"></dd></div><div data-kn-pv-row="workload"><dt>Umfang</dt><dd data-kn-pv-field="workload"></dd></div><div data-kn-pv-row="deadline"><dt>Bewerbungsfrist</dt><dd data-kn-pv-field="deadline"></dd></div></dl>';
             echo '<p data-kn-pv="text"></p>' . ( 'kn_job' === $post->post_type ? '<span class="kn-pv-button" data-kn-pv="apply">Zur Bewerbung</span>' : '' ) . '</div>';
         }
-        echo '</div><p class="kn-focus-preview-note">Vereinfachte Vorschau. Die Schrift kommt auf der Website von deinem Theme, die Farben sind „Goldlicht“; die genaue Ansicht zeigt „Vorschau“ im Bereich Veröffentlichung.</p></aside>';
+        echo '</div><p class="kn-focus-preview-note">Vereinfachte Vorschau. Auf der Website kann die Schrift etwas anders aussehen.</p></aside>';
+    }
+    /** Where the help for each kind of entry starts. */
+    const GUIDE_ANCHORS = array( 'kn_event' => '#kn-veranstaltung', 'kn_job' => '#kn-stelle', 'kn_news' => '#kn-nachricht', 'kn_institution' => '#kn-profil' );
+    /** After saving: what happened, in plain words, with the next useful steps. Nothing when the save ran into an error. */
+    public static function done_message( $post ) {
+        $code = isset( $_GET['message'] ) ? absint( $_GET['message'] ) : 0;
+        if ( ! $code || self::$shown_error || ! $post->ID ) return '';
+        $nouns = array( 'kn_event' => 'Veranstaltung', 'kn_job' => 'Stelle', 'kn_news' => 'Nachricht' );
+        $noun = $nouns[ $post->post_type ] ?? ''; if ( '' === $noun ) return '';
+        $links = array();
+        if ( 'publish' === $post->post_status ) {
+            $text = 6 === $code ? 'Ihre ' . $noun . ' steht jetzt auf der Website.' : 'Gespeichert. Die Änderungen sind auf der Website zu sehen.';
+            $links[] = '<a class="kn-big-button kn-big-primary" href="' . esc_url( (string) get_permalink( $post ) ) . '" target="_blank" rel="noopener">Auf der Website ansehen<span class="kn-sr"> (öffnet ein neues Fenster)</span></a>';
+        } elseif ( 'future' === $post->post_status ) {
+            $text = 'Geplant: Die ' . $noun . ' erscheint am ' . get_post_time( 'j. F Y \u\m H:i', false, $post, true ) . ' Uhr auf der Website.';
+        } else {
+            $text = 'Gespeichert. Die ' . $noun . ' ist noch nicht auf der Website. Wenn alles stimmt, klicken Sie unten auf „Auf der Website veröffentlichen“.';
+        }
+        $links[] = '<a class="kn-big-button" href="' . esc_url( admin_url( 'post-new.php?post_type=' . $post->post_type ) ) . '">Noch eine ' . esc_html( $noun ) . ' eintragen</a>';
+        if ( ! self::is_admin() ) $links[] = '<a class="kn-big-button" href="' . esc_url( admin_url( 'admin.php?page=konstanth' ) ) . '">Zur Startseite</a>';
+        return '<p class="kn-done-text">' . esc_html( $text ) . '</p><p class="kn-done-links">' . implode( ' ', $links ) . '</p>';
     }
     public static function details_box( $post ) {
         wp_nonce_field( 'kn_save_content', 'kn_nonce' );
         if ( 'kn_institution' !== $post->post_type ) {
-            if ( self::is_admin() ) { echo '<p class="kn-field"><label for="kn-org">Verantwortliche Institution</label>'; self::org_select( 'kn_org', self::owner( $post->ID ) ); echo '</p>'; }
-            else echo '<div class="kn-admin-note">Deine Institution: <strong>' . esc_html( get_the_title( self::org_id() ) ) . '</strong>. Die Zuordnung wird beim Speichern automatisch geprüft.</div>';
+            // Institution accounts see their institution in the bar on top; administrators choose it here.
+            if ( self::is_admin() ) { echo '<div id="kn-part-org"><p class="kn-field"><label for="kn-org">Verantwortliche Institution</label>'; self::org_select( 'kn_org', self::owner( $post->ID ) ); echo '</p></div>'; }
         }
         if ( 'kn_event' === $post->post_type ) {
             // Date, place and topics stand right below the title (event_basics).
-            self::input( $post, 'registration_url', 'Link zur Anmeldung (optional)', 'url', 'Erscheint als Knopf „Zur Anmeldung“, solange die Veranstaltung nicht abgesagt ist.' );
+            echo '<div id="kn-part-registration">'; self::input( $post, 'registration_url', 'Link zur Anmeldung (freiwillig)', 'url', 'Eine Internetadresse, zum Beispiel https://… Auf der Website wird daraus der Knopf „Zur Anmeldung“.' ); echo '</div>';
             $flyer = self::flyer( $post->ID );
-            self::media_field( 'kn_fields[flyer]', 'kn-flyer', 'Flyer (optional)', $flyer ? $flyer['id'] : 0, self::FLYER_TYPES, 'Flyer', 'PDF oder Bild (JPG, PNG, WebP, GIF), zum Beispiel ein Flyer im Format A4 (2480 × 3508 Pixel oder als PDF). Erscheint auf der Veranstaltungsseite als Knopf „Flyer herunterladen“, genau so, wie du ihn hochlädst.' );
+            echo '<div id="kn-part-flyer">'; self::media_field( 'kn_fields[flyer]', 'kn-flyer', 'Flyer (freiwillig)', $flyer ? $flyer['id'] : 0, self::FLYER_TYPES, 'Flyer', 'Ein PDF oder ein Bild. Er erscheint auf der Veranstaltungsseite genau so, wie Sie ihn hochladen, darunter der Knopf „Flyer herunterladen“.' ); echo '</div>';
             $banner = (int) get_post_meta( $post->ID, '_kn_banner', true );
-            self::media_field( 'kn_fields[banner]', 'kn-banner', 'Kopfbild (optional)', $banner && in_array( get_post_mime_type( $banner ), self::IMAGE_TYPES, true ) ? $banner : 0, self::IMAGE_TYPES, 'Kopfbild', 'Breites Bild über der Veranstaltungsseite. Am besten im Querformat 3:1, zum Beispiel 2400 × 800 Pixel (mindestens 1600 × 533), als JPG oder WebP. Wichtiges in die Mitte setzen, die Ränder werden je nach Bildschirm etwas abgeschnitten. Ohne eigenes Bild erscheint das Standardbild aus den konstanth-Einstellungen.' );
-            echo '<p class="kn-field"><label><input type="checkbox" name="kn_fields[cancelled]" value="1" ' . checked( '1' === get_post_meta( $post->ID, '_kn_cancelled', true ), true, false ) . '> Veranstaltung ist abgesagt</label><span class="description">Die Veranstaltung bleibt sichtbar, wird aber deutlich als abgesagt markiert. Geplante Rundmails dazu werden nicht versendet.</span></p>';
-            self::input( $post, 'public_info', 'Informationen für Besucher', 'textarea', 'Öffentlich auf der Website und in der Rundmail sichtbar.' );
+            echo '<div id="kn-part-banner">'; self::media_field( 'kn_fields[banner]', 'kn-banner', 'Kopfbild (freiwillig)', $banner && in_array( get_post_mime_type( $banner ), self::IMAGE_TYPES, true ) ? $banner : 0, self::IMAGE_TYPES, 'Kopfbild', 'Ein breites Foto ganz oben auf der Veranstaltungsseite. Wichtiges gehört in die Mitte, denn die Ränder werden je nach Bildschirm etwas abgeschnitten. Ohne eigenes Kopfbild erscheint das Standardbild.' ); echo '</div>';
+            echo '<div id="kn-part-cancelled"><p class="kn-field"><label><input type="checkbox" name="kn_fields[cancelled]" value="1" ' . checked( '1' === get_post_meta( $post->ID, '_kn_cancelled', true ), true, false ) . '> Die Veranstaltung ist abgesagt</label><span class="description">Sie bleibt auf der Website, ist aber deutlich als abgesagt markiert. Eine geplante Rundmail dazu geht nicht hinaus.</span></p></div>';
+            echo '<div id="kn-part-public-info">'; self::input( $post, 'public_info', 'Informationen für Besucher (freiwillig)', 'textarea', 'Zum Beispiel „Bitte warme Kleidung mitbringen“. Erscheint auf der Website und in der Rundmail.' ); echo '</div>';
         } elseif ( 'kn_job' === $post->post_type ) {
-            echo '<div class="kn-field-grid">'; self::input( $post, 'location', 'Arbeitsort' ); self::input( $post, 'workload', 'Stellenumfang, z. B. 60–80 %' ); echo '</div>';
-            self::input( $post, 'deadline', 'Bewerbungsfrist', 'date' ); self::input( $post, 'application', 'Bewerbungsweg / Kontakt / Link' );
+            echo '<div id="kn-part-place" class="kn-field-grid">'; self::input( $post, 'location', 'Arbeitsort' ); self::input( $post, 'workload', 'Stellenumfang, z. B. 60–80 %' ); echo '</div>';
+            echo '<div id="kn-part-deadline">'; self::input( $post, 'deadline', 'Bewerbungsfrist (freiwillig)', 'date', 'Nach diesem Tag verschwindet die Stelle von selbst. Ohne Frist bleibt sie, bis Sie sie löschen.' ); echo '</div>';
+            echo '<div id="kn-part-application">'; self::input( $post, 'application', 'Bewerbungsweg', 'text', 'Eine E-Mail-Adresse, ein Ansprechpartner oder eine Internetadresse. Aus einer Internetadresse (https://…) wird der Knopf „Zur Bewerbung“.' ); echo '</div>';
         } elseif ( 'kn_institution' === $post->post_type ) {
             echo '<fieldset class="kn-topic-choices"><legend>Institutionskategorien</legend>';
             $chosen = wp_get_object_terms( $post->ID, 'kn_institution_type', array( 'fields' => 'ids' ) );
@@ -672,20 +819,20 @@ final class KN_Core {
             echo '</fieldset>'; self::address_fields( $post ); echo '<div class="kn-field-grid">'; self::input( $post, 'email', 'Kontakt-E-Mail', 'email' ); self::input( $post, 'phone', 'Telefon', 'tel' ); echo '</div>';
             self::input( $post, 'website', 'Website', 'url' ); self::input( $post, 'donation', 'Eigene Förderinformationen / Spendenkonto', 'textarea' ); self::input( $post, 'donation_url', 'Förder- oder Spendenlink', 'url' );
             $source = get_post_meta( $post->ID, '_kn_source', true ); if ( $source ) echo '<p class="description">Testprofil aus öffentlichen Angaben: <a target="_blank" rel="noopener noreferrer" href="' . esc_url( $source ) . '">Originalquelle prüfen</a>. Keine medizinischen Leistungsversprechen oder Öffnungszeiten übernommen.</p>';
-            echo '<p class="description">Das Beitragsbild dient als Logo. Für Bilder und Texte deiner Einrichtung verwendest du eigene oder freigegebene Inhalte.</p>';
+            echo '<p class="description">Das Bild oben ist Ihr Logo. Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</p>';
             if ( self::is_admin() ) echo '<p class="kn-field"><label><input type="checkbox" name="kn_mail_blocked" value="1" ' . checked( '1' === get_post_meta( $post->ID, '_kn_mail_blocked', true ), true, false ) . '> Rundmails dieser Einrichtung sperren</label><span class="description">Nur für Administratoren sichtbar. Gesperrte Rundmails werden nicht versendet, zum Beispiel nach einem Missbrauch des Zugangs.</span></p>';
         }
     }
-    public static function internal_box( $post ) { self::input( $post, 'internal_info', 'Nur intern', 'textarea', 'Wird weder auf der Website noch in Rundmails oder öffentlichen Schnittstellen ausgegeben.' ); }
+    public static function internal_box( $post ) { self::input( $post, 'internal_info', 'Interne Hinweise (freiwillig)', 'textarea', 'Nur für Ihre Einrichtung, zum Beispiel „Raum ab 13 Uhr offen“. Diese Hinweise erscheinen weder auf der Website noch in einer Rundmail.' ); }
     public static function mail_box( $post ) {
         $mode = get_post_meta( $post->ID, '_kn_mail_mode', true ) ?: 'none';
-        echo '<p>Text und Beitragsbild werden automatisch für die Website und die Mail verwendet.</p><input type="hidden" name="kn_send_mail" value="1"><fieldset class="kn-segment"><legend>Als Rundmail versenden</legend>' . implode( '', array_map( function ( $value, $label ) use ( $mode ) { return '<label><input type="radio" name="kn_fields[mail_mode]" value="' . esc_attr( $value ) . '" ' . checked( $mode, $value, false ) . '><span>' . esc_html( $label ) . '</span></label>'; }, array( 'none', 'immediate', 'delayed' ), array( 'Keine', 'Sofort', 'Nach 24 h' ) ) ) . '</fieldset><p class="description">„Sofort“: beim Veröffentlichen. „Nach 24 h“: einen Tag nach der ersten Veröffentlichung.</p><p class="description">Empfänger: bestätigte Abonnements deiner Einrichtung und – bei Veranstaltungen – der gewählten Themen. Interne Hinweise werden ausgelassen.</p>';
+        echo '<input type="hidden" name="kn_send_mail" value="1"><fieldset class="kn-segment"><legend>Rundmail</legend>' . implode( '', array_map( function ( $value, $label ) use ( $mode ) { return '<label><input type="radio" name="kn_fields[mail_mode]" value="' . esc_attr( $value ) . '" ' . checked( $mode, $value, false ) . '><span>' . esc_html( $label ) . '</span></label>'; }, array( 'none', 'immediate', 'delayed' ), array( 'Keine', 'Sofort', 'Nach 24 Stunden' ) ) ) . '</fieldset><p class="description">„Sofort“ heißt: gleich beim Veröffentlichen. „Nach 24 Stunden“ heißt: einen Tag danach.</p><p class="description">Die Rundmail geht an alle, die Ihre Einrichtung abonniert haben, bei Veranstaltungen auch an alle, die eines der gewählten Themen abonniert haben. Interne Hinweise stehen nicht darin.</p>';
         $published = 'publish' === $post->post_status ? (int) get_post_time( 'U', true, $post ) : 0; $start = (int) get_post_meta( $post->ID, '_kn_start', true );
-        if ( 'delayed' === $mode && $published && $published < time() - DAY_IN_SECONDS ) echo '<p class="kn-admin-note">Hinweis: Die Veröffentlichung liegt mehr als 24 Stunden zurück. Die Rundmail geht deshalb beim nächsten Lauf raus.</p>';
-        if ( 'kn_event' === $post->post_type && 'delayed' === $mode && $start && $start < ( $published ?: time() ) + DAY_IN_SECONDS ) echo '<p class="kn-admin-note">Hinweis: Die Veranstaltung beginnt vor Ablauf der 24 Stunden. Dann würde die Rundmail nicht mehr versendet – wähle besser „Sofort“.</p>';
-        if ( 'auto-draft' !== $post->post_status ) echo '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kn_mail_preview&post_id=' . $post->ID ), 'kn_mail_preview_' . $post->ID ) ) . '">Gespeicherte Mailvorschau ↗</a></p>';
-        echo '<p class="description">Zuerst speichern, dann Vorschau prüfen. Testmodus und Versandstatus stehen unter Rundmails.</p>';
-        if ( 'auto-draft' !== $post->post_status && self::can_manage( $post->ID ) ) echo '<p><a class="button" href="' . esc_url( self::duplicate_url( $post->ID ) ) . '">' . ( 'kn_event' === $post->post_type ? 'Veranstaltung duplizieren' : 'Als Kopie neu anlegen' ) . '</a></p>';
+        if ( 'delayed' === $mode && $published && $published < time() - DAY_IN_SECONDS ) echo '<p class="kn-admin-note">Die Veröffentlichung liegt mehr als 24 Stunden zurück. Die Rundmail geht deshalb beim nächsten Versand hinaus.</p>';
+        if ( 'kn_event' === $post->post_type && 'delayed' === $mode && $start && $start < ( $published ?: time() ) + DAY_IN_SECONDS ) echo '<p class="kn-admin-note">Die Veranstaltung beginnt, bevor die 24 Stunden um sind. Die Rundmail käme dann zu spät. Wählen Sie besser „Sofort“.</p>';
+        if ( 'auto-draft' !== $post->post_status ) echo '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=kn_mail_preview&post_id=' . $post->ID ), 'kn_mail_preview_' . $post->ID ) ) . '">So sieht die Rundmail aus<span class="kn-sr"> (öffnet ein neues Fenster)</span></a></p>';
+        echo '<p class="description">Die Mailvorschau zeigt den zuletzt gespeicherten Stand. Was verschickt wurde, steht unter „Rundmails“.</p>';
+        if ( 'auto-draft' !== $post->post_status && self::can_manage( $post->ID ) ) echo '<p id="kn-part-duplicate"><a class="button kn-big-button" href="' . esc_url( self::duplicate_url( $post->ID ) ) . '">' . ( 'kn_event' === $post->post_type ? 'Veranstaltung kopieren' : 'Als Kopie neu anlegen' ) . '</a><span class="description">Praktisch für einen Kurs, der mehrmals stattfindet: Die Kopie übernimmt alle Angaben, Sie ändern nur Datum und Titel.</span></p>';
     }
     private static function org_select( $name, $selected = 0, $include_empty = true ) {
         echo '<select id="' . esc_attr( str_replace( '_', '-', $name ) ) . '" name="' . esc_attr( $name ) . '">';
@@ -705,24 +852,35 @@ final class KN_Core {
         if ( $org ) update_user_meta( $user_id, '_kn_institution_id', $org ); else delete_user_meta( $user_id, '_kn_institution_id' );
     }
     /** Notices of one save are shown together after the reload; the same text is not repeated. */
-    private static function error( $text ) {
+    private static function error( $text, $step = '' ) {
         if ( ! get_current_user_id() ) return;
         $key = 'kn_error_' . get_current_user_id(); $old = (string) get_transient( $key );
         if ( '' === $old ) $all = $text;
         elseif ( false !== strpos( $old, $text ) ) $all = $old;
         else $all = $old . ' ' . $text;
         set_transient( $key, $all, 120 );
+        // The assistant opens the step of the first problem.
+        // The first message of a save decides alone (an older step must not stay); later ones only fill a missing step.
+        if ( '' === $old ) { if ( '' !== $step ) set_transient( 'kn_error_step_' . get_current_user_id(), $step, 120 ); else delete_transient( 'kn_error_step_' . get_current_user_id() ); }
+        elseif ( '' !== $step && false === get_transient( 'kn_error_step_' . get_current_user_id() ) ) set_transient( 'kn_error_step_' . get_current_user_id(), $step, 120 );
     }
+    /** Set while the notices of this request contain an error; the confirmation after saving stays away then. */
+    private static $shown_error = false;
     public static function notices() {
         $error = get_transient( 'kn_error_' . get_current_user_id() );
-        if ( $error ) { echo '<div class="notice notice-error"><p>' . esc_html( $error ) . '</p></div>'; delete_transient( 'kn_error_' . get_current_user_id() ); }
+        if ( $error ) {
+            $step = (string) get_transient( 'kn_error_step_' . get_current_user_id() );
+            echo '<div class="notice notice-error kn-error" role="alert"' . ( '' !== $step ? ' data-kn-step="' . esc_attr( $step ) . '"' : '' ) . '><p>' . esc_html( $error ) . '</p></div>';
+            delete_transient( 'kn_error_' . get_current_user_id() ); delete_transient( 'kn_error_step_' . get_current_user_id() );
+            self::$shown_error = true;
+        }
         $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
         $edited = $screen && 'post' === $screen->base && isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
         $reason = $edited && self::can_manage( $edited ) ? (string) get_post_meta( $edited, '_kn_schedule_error', true ) : '';
-        if ( '' !== $reason ) echo '<div class="notice notice-warning"><p><strong>Die geplante Veröffentlichung wurde abgebrochen.</strong> ' . esc_html( $reason ) . ' Der Eintrag ist jetzt ein Entwurf. Bitte die Angaben ergänzen und erneut veröffentlichen oder planen.</p></div>';
+        if ( '' !== $reason ) echo '<div class="notice notice-warning"><p><strong>Die geplante Veröffentlichung wurde abgebrochen.</strong> ' . esc_html( $reason ) . ' Der Eintrag ist jetzt noch nicht auf der Website. Ergänzen Sie die fehlenden Angaben und veröffentlichen Sie ihn erneut.</p></div>';
         $zone = get_option( 'timezone_string' );
         if ( self::is_admin() && ( ! $zone || 'UTC' === $zone ) ) echo '<div class="notice notice-warning"><p><strong>konstanth:</strong> Die Zeitzone der Website ist nicht auf eine Stadt eingestellt. Veranstaltungen und Kalenderdateien können dadurch um eine bis zwei Stunden verschoben sein. Bitte unter <a href="' . esc_url( admin_url( 'options-general.php' ) ) . '">Einstellungen → Allgemein</a> zum Beispiel „Berlin“ oder „Zürich“ wählen.</p></div>';
-        if ( current_user_can( 'kn_access' ) && ! self::is_admin() && ! self::org_id() ) echo '<div class="notice notice-warning"><p>Deinem Konto ist keine aktive Institution zugeordnet. Bitte den Administrator um Zuordnung unter Benutzer bitten.</p></div>';
+        if ( current_user_can( 'kn_access' ) && ! self::is_admin() && ! self::org_id() ) echo '<div class="notice notice-warning"><p>Ihr Zugang ist noch keiner Einrichtung zugeordnet. Bitte wenden Sie sich an die Betreuung von konstanth.</p></div>';
     }
     /** Display settings (administrators): the default banner above every event page. */
     public static function display_page() {
@@ -751,30 +909,78 @@ final class KN_Core {
     }
     public static function dashboard() {
         if ( ! current_user_can( 'kn_access' ) ) wp_die( 'Keine Berechtigung.', '', array( 'response' => 403 ) );
-        $admin = self::is_admin(); $org_id = $admin ? 0 : self::org_id();
-        echo '<div class="wrap kn-admin kn-overview"><h1>konstanth</h1><p class="kn-admin-intro">Zusammenarbeit anthroposophischer Einrichtungen. Deine Website, deine Gestaltung – unsere Inhaltsbausteine.</p>';
-        if ( $org_id ) echo '<p class="kn-overview-org">Deine Institution: <strong>' . esc_html( get_the_title( $org_id ) ) . '</strong></p>';
+        if ( ! self::is_admin() ) { self::start_page(); return; }
+        echo '<div class="wrap kn-admin kn-overview"><h1>konstanth</h1><p class="kn-admin-intro">Zusammenarbeit anthroposophischer Einrichtungen. Ihre Website, Ihre Gestaltung, dazu die Bausteine von konstanth.</p>';
         $actions = array(
             array( admin_url( 'post-new.php?post_type=kn_event' ), 'Neue Veranstaltung', 'Vortrag, Kurs oder Fest mit Datum, Ort und Bild.' ),
             array( admin_url( 'post-new.php?post_type=kn_job' ), 'Neue Stelle', 'Ein Stellenangebot für die Stellenbörse.' ),
-            array( admin_url( 'post-new.php?post_type=kn_news' ), 'Neue Nachricht', 'Neuigkeiten aus deiner Einrichtung.' ),
+            array( admin_url( 'post-new.php?post_type=kn_news' ), 'Neue Nachricht', 'Neuigkeiten einer Einrichtung.' ),
+            array( admin_url( 'edit.php?post_type=kn_institution' ), 'Institutionen', 'Profile, Logos und Förderangaben aller Einrichtungen.' ),
+            array( admin_url( 'admin.php?page=kn-guide' ), 'Hilfe', 'Schritt für Schritt erklärt, mit allen Bildformaten.' ),
         );
-        if ( $admin ) $actions[] = array( admin_url( 'edit.php?post_type=kn_institution' ), 'Institutionen', 'Profile, Logos und Förderangaben aller Einrichtungen.' );
-        elseif ( $org_id ) $actions[] = array( (string) get_edit_post_link( $org_id, 'raw' ), 'Institutionsprofil', 'Logo, Kontakt und Förderangaben deiner Einrichtung.' );
-        $actions[] = array( admin_url( 'admin.php?page=kn-guide' ), 'Anleitung', 'Schritt für Schritt erklärt, mit allen Bildformaten.' );
         echo '<nav class="kn-overview-actions" aria-label="Schnellzugriff">';
         foreach ( $actions as $action ) echo '<a class="kn-overview-action" href="' . esc_url( $action[0] ) . '"><strong>' . esc_html( $action[1] ) . '</strong><span>' . esc_html( $action[2] ) . '</span></a>';
         echo '</nav>';
-        if ( ! $admin ) {
-            echo '<div class="kn-admin-panels kn-admin-panels-single"><section class="kn-admin-panel"><h2>Dein Ablauf</h2><ol><li>Veranstaltung, Stelle oder Nachricht anlegen.</li><li>Titel, Bild, Angaben und Text ausfüllen. Auf breiten Bildschirmen erscheint rechts sofort eine Vorschau.</li><li>Rundmail wählen: Keine, Sofort oder Nach 24 h.</li><li>Entwurf sichern und die Vorschau prüfen.</li><li>Veröffentlichen – der Inhalt erscheint auf der Website.</li></ol><p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=kn-guide' ) ) . '">Ausführliche Anleitung öffnen</a></p></section></div></div>';
-            return;
-        }
-        echo '<div class="kn-admin-panels"><section class="kn-admin-panel"><h2>Bausteine & Shortcodes</h2><p>Erstelle deine Seite wie gewohnt. Im WordPress-Editor fügst du einen konstanth-Block ein, zum Beispiel „konstanth: Veranstaltungen“ – mit Live-Vorschau und Einstellungen in der Seitenleiste. Alternativ funktionieren die Kurzzeilen unten in einem Shortcode-Block oder Page Builder. Kopfbereich, Navigation, Seitentitel und Footer bleiben bei deinem Theme.</p>';
+        echo '<div class="kn-admin-panels"><section class="kn-admin-panel"><h2>Bausteine & Shortcodes</h2><p>Erstellen Sie Ihre Seite wie gewohnt. Im WordPress-Editor fügen Sie einen konstanth-Block ein, zum Beispiel „konstanth: Veranstaltungen“. Er hat eine Live-Vorschau, die Einstellungen stehen in der Seitenleiste. Alternativ funktionieren die Kurzzeilen unten in einem Shortcode-Block oder Page Builder. Kopfbereich, Navigation, Seitentitel und Footer bleiben bei Ihrem Theme.</p>';
         foreach ( array( 'konstanth_events' => 'Veranstaltungen mit Filtern, Liste und Kalender', 'konstanth_aktuelle_veranstaltungen' => 'Aktuelle Veranstaltungen, z. B. für die Startseite', 'konstanth_jobs' => 'Stellenbörse', 'konstanth_institutions' => 'Institutionsverzeichnis', 'konstanth_news' => 'Nachrichten', 'konstanth_donations' => 'Förderinformationen', 'konstanth_newsletter' => 'Rundmail-Anmeldung' ) as $code => $label ) echo '<div class="kn-shortcode"><div><strong>' . esc_html( $label ) . '</strong><code>[' . esc_html( $code ) . ']</code></div><button class="button" type="button" data-kn-copy="[' . esc_attr( $code ) . ']">Kopieren</button></div>';
-        echo '<p class="description">Optional: <code>[konstanth_events institution="123" limit="12"]</code> zeigt nur die Einrichtung mit dieser ID. Die ID steht in der Institutionstabelle. <code>[konstanth_aktuelle_veranstaltungen limit=&quot;3&quot;]</code> zeigt die nächsten Veranstaltungen nebeneinander mit der Überschrift „Unsere aktuellen Veranstaltungen“ und einem Knopf „Alle Veranstaltungen“ im Stil deines Themes; der Knopf führt automatisch zur Seite mit der Veranstaltungsliste (anderes Ziel mit <code>link=&quot;/veranstaltungen/&quot;</code>, eigene Texte mit <code>heading</code> und <code>button</code>). Die ältere Kurzzeile <code>[konstanth_termine]</code> funktioniert weiter. Die Farben der Themen und Einrichtungsarten stellst du unter „Kategorien & Farben“ ein; die CSS-Variable <code>--kn-accent</code> passt zusätzlich die Akzentfarbe an.</p></section>';
+        echo '<p class="description">Optional: <code>[konstanth_events institution="123" limit="12"]</code> zeigt nur die Einrichtung mit dieser ID. Die ID steht in der Institutionstabelle. <code>[konstanth_aktuelle_veranstaltungen limit=&quot;3&quot;]</code> zeigt die nächsten Veranstaltungen nebeneinander mit der Überschrift „Unsere aktuellen Veranstaltungen“ und einem Knopf „Alle Veranstaltungen“ im Stil Ihres Themes; der Knopf führt automatisch zur Seite mit der Veranstaltungsliste (anderes Ziel mit <code>link=&quot;/veranstaltungen/&quot;</code>, eigene Texte mit <code>heading</code> und <code>button</code>). Die ältere Kurzzeile <code>[konstanth_termine]</code> funktioniert weiter. Die Farben der Themen und Einrichtungsarten stellen Sie unter „Kategorien & Farben“ ein; die CSS-Variable <code>--kn-accent</code> passt zusätzlich die Akzentfarbe an.</p></section>';
         echo '<section class="kn-admin-panel"><h2>Plattform einrichten</h2><h3>Institutionszugänge</h3><ol><li>Institution erstellen oder den Testentwurf „Praxis Anthropos AG“ prüfen und veröffentlichen.</li><li>Unter Benutzer ein Konto anlegen, Rolle „Institution“ wählen und die Institution zuordnen.</li><li>Mit diesem Konto testen: Nur Inhalte der zugewiesenen Einrichtung sind bearbeitbar.</li></ol><p>Administratoren verwalten als Plattformverantwortliche alle Einrichtungen und Einstellungen. Institutionskonten sehen weder diese Shortcodes noch die Verwaltung und haben keinen Zugriff auf Brevo-Schlüssel.</p><p><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ) . '">Institutionen verwalten</a> <a class="button" href="' . esc_url( admin_url( 'user-new.php' ) ) . '">Benutzer anlegen</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=kn-categories' ) ) . '">Kategorien & Farben</a></p>';
-        echo '<h3>Darstellung</h3><p>Das Standard-Kopfbild der Veranstaltungsseiten wählst du unter <a href="' . esc_url( admin_url( 'admin.php?page=kn-display' ) ) . '">Darstellung</a>. Die Farben sind „Goldlicht“, die Schrift kommt aus deinem Theme.</p>';
-        echo '<h3>Rundmails mit Brevo</h3><p>Nach der Installation ist der Testmodus aktiv. Die Zugangsdaten von Brevo trägst du einmal unter <a href="' . esc_url( admin_url( 'admin.php?page=kn-settings' ) ) . '">Brevo & Versand</a> ein; dort steht Schritt für Schritt, was du bei Brevo anlegen musst. Bis zur bewussten Freigabe wird keine Rundmail versandt.</p></section></div><p id="kn-copy-feedback" aria-live="polite"></p></div>';
+        echo '<h3>Darstellung</h3><p>Das Standard-Kopfbild der Veranstaltungsseiten wählen Sie unter <a href="' . esc_url( admin_url( 'admin.php?page=kn-display' ) ) . '">Darstellung</a>. Die Farben sind „Goldlicht“, die Schrift kommt aus Ihrem Theme.</p>';
+        echo '<h3>Rundmails mit Brevo</h3><p>Nach der Installation ist der Testmodus aktiv. Die Zugangsdaten von Brevo tragen Sie einmal unter <a href="' . esc_url( admin_url( 'admin.php?page=kn-settings' ) ) . '">Brevo & Versand</a> ein. Dort steht Schritt für Schritt, was Sie bei Brevo anlegen müssen. Bis zur bewussten Freigabe wird keine Rundmail versandt.</p></section></div><p id="kn-copy-feedback" aria-live="polite"></p></div>';
+    }
+    /** Start page of institution accounts: what they can do, in large buttons, and what is coming up. */
+    public static function start_page() {
+        $org = self::org_id();
+        echo '<div class="wrap kn-admin kn-start"><h1>Was möchten Sie tun?</h1>';
+        if ( $org ) echo '<p class="kn-start-org">Sie arbeiten für <strong>' . esc_html( get_the_title( $org ) ) . '</strong>.</p>';
+        // Without an institution nothing can be entered yet; the notice above the page says whom to ask, the help stays.
+        $actions = ! $org ? array() : array(
+            array( admin_url( 'post-new.php?post_type=kn_event' ), 'Veranstaltung eintragen', 'Vortrag, Kurs, Konzert oder Fest' ),
+            array( admin_url( 'post-new.php?post_type=kn_job' ), 'Stelle eintragen', 'Eine offene Stelle Ihrer Einrichtung' ),
+            array( admin_url( 'post-new.php?post_type=kn_news' ), 'Nachricht schreiben', 'Neuigkeiten aus Ihrer Einrichtung' ),
+            array( (string) get_edit_post_link( $org, 'raw' ), 'Unsere Einrichtung', 'Adresse, Logo und Spendenangaben ändern' ),
+        );
+        $actions[] = array( admin_url( 'admin.php?page=kn-guide' ), 'Hilfe', 'Schritt für Schritt erklärt' );
+        echo '<nav class="kn-start-actions" aria-label="Was möchten Sie tun?">';
+        foreach ( $actions as $action ) echo '<a class="kn-start-action" href="' . esc_url( $action[0] ) . '"><strong>' . esc_html( $action[1] ) . '</strong><span>' . esc_html( $action[2] ) . '</span></a>';
+        echo '</nav>';
+        if ( ! $org ) { echo '</div>'; return; }
+        $states = array( 'publish' => 'auf der Website', 'future' => 'geplant', 'draft' => 'noch nicht auf der Website', 'pending' => 'zur Prüfung' );
+        $lists = array(
+            'kn_event' => array( 'Ihre nächsten Veranstaltungen', 'Noch keine kommende Veranstaltung.', 'Alle Ihre Veranstaltungen' ),
+            'kn_job' => array( 'Ihre offenen Stellen', 'Zurzeit keine offene Stelle.', 'Alle Ihre Stellen' ),
+        );
+        echo '<div class="kn-start-lists">';
+        foreach ( $lists as $type => $words ) {
+            $args = array( 'post_type' => $type, 'post_status' => array_keys( $states ), 'posts_per_page' => 5, 'no_found_rows' => true, 'meta_query' => array( array( 'key' => '_kn_org', 'value' => $org, 'compare' => '=', 'type' => 'NUMERIC' ) ) );
+            if ( 'kn_job' === $type ) $args['meta_query'][] = array( 'relation' => 'OR', array( 'key' => '_kn_deadline', 'compare' => 'NOT EXISTS' ), array( 'key' => '_kn_deadline', 'value' => '', 'compare' => '=' ), array( 'key' => '_kn_deadline', 'value' => wp_date( 'Y-m-d' ), 'compare' => '>=', 'type' => 'DATE' ) );
+            if ( 'kn_event' === $type ) {
+                // Drafts saved before the date was filled in come first, so they are found again; then the coming events by date.
+                $undated = get_posts( array_merge( $args, array( 'meta_query' => array( $args['meta_query'][0], array( 'key' => '_kn_start', 'compare' => 'NOT EXISTS' ) ), 'posts_per_page' => 2, 'orderby' => array( 'modified' => 'DESC', 'ID' => 'DESC' ) ) ) );
+                $args['meta_query'][] = array( 'key' => '_kn_end', 'value' => time(), 'compare' => '>=', 'type' => 'NUMERIC' );
+                $args['orderby'] = 'meta_value_num'; $args['meta_key'] = '_kn_start'; $args['order'] = 'ASC';
+                $items = array_slice( array_merge( $undated, get_posts( $args ) ), 0, 5 );
+            } else $items = get_posts( $args );
+            echo '<section class="kn-admin-panel kn-start-list"><h2>' . esc_html( $words[0] ) . '</h2>';
+            if ( ! $items ) echo '<p>' . esc_html( $words[1] ) . '</p>';
+            else {
+                echo '<ul>';
+                foreach ( $items as $item ) {
+                    $start = 'kn_event' === $type ? (int) get_post_meta( $item->ID, '_kn_start', true ) : 0;
+                    $when = $start ? wp_date( 'D, j. F Y, H:i', $start ) . ' Uhr' : '';
+                    if ( ! $start && 'kn_event' === $type ) {
+                        // A draft saved with a date but without a time shows the date.
+                        $draft = get_post_meta( $item->ID, '_kn_when_draft', true );
+                        $day = is_array( $draft ) && isset( $draft['start_date'] ) && is_string( $draft['start_date'] ) ? DateTimeImmutable::createFromFormat( '!Y-m-d', $draft['start_date'], wp_timezone() ) : false;
+                        $when = $day ? wp_date( 'D, j. F Y', $day->getTimestamp() ) . ', Uhrzeit fehlt noch' : 'Datum fehlt noch';
+                    }
+                    echo '<li><a href="' . esc_url( (string) get_edit_post_link( $item->ID, 'raw' ) ) . '"><strong>' . esc_html( get_the_title( $item ) ?: '(ohne Titel)' ) . '</strong></a><span>' . esc_html( implode( ' · ', array_filter( array( $when, $states[ $item->post_status ] ?? '', '1' === get_post_meta( $item->ID, '_kn_cancelled', true ) ? 'abgesagt' : '' ) ) ) ) . '</span></li>';
+                }
+                echo '</ul>';
+            }
+            echo '<p><a href="' . esc_url( admin_url( 'edit.php?post_type=' . $type ) ) . '">' . esc_html( $words[2] ) . '</a></p></section>';
+        }
+        echo '</div></div>';
     }
     public static function row_actions( $actions, $post ) {
         if ( in_array( $post->post_type, self::types(), true ) ) {
@@ -812,7 +1018,7 @@ final class KN_Core {
     public static function column( $column, $id ) { if ( 'kn_org' === $column ) { $owner = self::owner( $id ); echo esc_html( $owner ? get_the_title( $owner ) . ' · ID ' . $owner : 'Noch nicht zugeordnet' ); } }
     public static function import_page() {
         if ( ! current_user_can( 'kn_access' ) ) wp_die( 'Keine Berechtigung.' );
-        echo '<div class="wrap kn-admin"><h1>Alte Mailtexte importieren</h1><div class="kn-admin-panel"><p>CSV-Datei mit den Spalten <code>title,content,date</code> hochladen. UTF-8, Komma oder Semikolon, maximal 1 MB und 100 Nachrichten. Alle Texte werden als <strong>Entwürfe</strong> deiner Institution gespeichert. Empfängeradressen werden nicht übernommen und keine Rundmails ausgelöst.</p><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="kn_import">'; wp_nonce_field( 'kn_import' );
+        echo '<div class="wrap kn-admin"><h1>Alte Mailtexte importieren</h1><div class="kn-admin-panel"><p>CSV-Datei mit den Spalten <code>title,content,date</code> hochladen. UTF-8, Komma oder Semikolon, maximal 1 MB und 100 Nachrichten. Alle Texte werden als <strong>Entwürfe</strong> Ihrer Institution gespeichert. Empfängeradressen werden nicht übernommen und keine Rundmails ausgelöst.</p><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="kn_import">'; wp_nonce_field( 'kn_import' );
         if ( self::is_admin() ) { echo '<p><label for="kn-import-org">Ziel-Institution</label> '; self::org_select( 'kn_import_org', 0 ); echo '</p>'; }
         echo '<p><input type="file" name="kn_csv" accept=".csv,text/csv" required></p>'; submit_button( 'Mailtexte als Entwürfe importieren' ); echo '</form><p class="description">Vorher eine kleine Testdatei importieren. HTML wird auf erlaubte WordPress-Inhalte begrenzt. Ein Empfängerimport ist hier bewusst ausgeschlossen; bestätigte Abonnements entstehen über die Anmeldung.</p></div></div>';
     }
