@@ -388,7 +388,9 @@ class KN_Mail {
             $s = self::settings(); $p = get_post($job->post_id); $institution = get_post((int)$job->org_id);
             $reply = sanitize_email(get_post_meta($job->org_id, '_kn_email', true));
             // Readers consented to mail "of the selected institutions": the sender names the institution.
-            $sender = $institution ? trim(substr(wp_strip_all_tags($institution->post_title), 0, 60)) . ' über konstanth' : $s['sender_name'];
+            // The network itself is not "Netzwerk Konstanth über Konstanth".
+            $name = $institution ? trim(substr(wp_strip_all_tags($institution->post_title), 0, 60)) : '';
+            $sender = $institution ? (false !== stripos($name, 'Konstanth') ? $name : $name . ' über Konstanth') : $s['sender_name'];
             $payload = ['name'=>'Konstanth #' . (int)$job->post_id . ' Auftrag #' . (int)$job->id, 'subject'=>wp_strip_all_tags($p->post_title), 'sender'=>['email'=>$s['sender_email'], 'name'=>$sender], 'htmlContent'=>self::email_html($job->post_id), 'recipients'=>['listIds'=>array_values(array_unique($list_ids))], 'tag'=>'kn-' . (int)$job->id];
             if (is_email($reply)) { $payload['replyTo'] = $reply; }
             $r = self::api('POST', 'emailCampaigns', $payload);
@@ -442,7 +444,7 @@ class KN_Mail {
         if ($location) { $details .= '<strong>Wo:</strong> ' . esc_html($location) . '<br>'; }
         $price = $p->post_type === 'kn_event' ? KN_Core::price($id) : '';
         if ($price !== '') { $details .= '<strong>Eintritt:</strong> ' . esc_html($price) . '<br>'; }
-        $org_name = $org ? $org->post_title : 'konstanth';
+        $org_name = $org ? $org->post_title : 'Konstanth';
         $intro = ['kn_event'=>' lädt ein', 'kn_job'=>' sucht', 'kn_news'=>' berichtet'][$p->post_type] ?? '';
         $cta = ['kn_event'=>'Veranstaltung ansehen', 'kn_job'=>'Stelle ansehen', 'kn_news'=>'Weiterlesen'][$p->post_type] ?? 'Ansehen';
         $registration = $p->post_type === 'kn_event' ? esc_url_raw((string)get_post_meta($id, '_kn_registration_url', true), ['http','https']) : '';
@@ -463,7 +465,7 @@ class KN_Mail {
         $html .= $row('<div style="' . $font . ';font-size:16px;line-height:1.65;color:' . $ink . '">' . $content . ($public ? wp_kses_post(wpautop($public)) : '') . '</div>', 'padding:14px 32px 0 32px');
         $html .= $row('<table role="presentation" cellspacing="0" cellpadding="0"><tr>' . $button(get_permalink($id), $cta, true) . ($registration ? '<td width="10" style="font-size:0">&nbsp;</td>' . $button($registration, 'Zur Anmeldung', false) : '') . '</tr></table>', 'padding:22px 32px 8px 32px');
         if (is_email(get_post_meta((int)get_post_meta($id, '_kn_org', true), '_kn_email', true))) { $html .= $row('<p style="margin:0;' . $font . ';font-size:14px;color:' . $muted . '">Antworten auf diese E-Mail gehen direkt an ' . esc_html($org_name) . '.</p>', 'padding:14px 32px 0 32px'); }
-        $html .= '<tr><td style="padding:24px 0 0 0"></td></tr><tr><td bgcolor="#ede6d9" style="background:#ede6d9;padding:20px 32px;' . $font . ';font-size:13px;line-height:1.55;color:' . $muted . ';border-radius:0 0 14px 14px">Absender: ' . esc_html($org_name) . ' über konstanth<br>' . nl2br(esc_html($s['postal_address'])) . '<br>Sie erhalten diese E-Mail, weil Sie Neuigkeiten dieser Einrichtung oder dieses Themas abonniert und bestätigt haben.<br><a href="' . esc_url(self::link('manage')) . '" style="color:' . $ink . '">Abonnements verwalten</a> · <a href="{{ unsubscribe }}" style="color:' . $ink . '">Alle E-Mails abbestellen</a></td></tr>';
+        $html .= '<tr><td style="padding:24px 0 0 0"></td></tr><tr><td bgcolor="#ede6d9" style="background:#ede6d9;padding:20px 32px;' . $font . ';font-size:13px;line-height:1.55;color:' . $muted . ';border-radius:0 0 14px 14px">Absender: ' . esc_html(false !== stripos($org_name, 'Konstanth') ? $org_name : $org_name . ' über Konstanth') . '<br>' . nl2br(esc_html($s['postal_address'])) . '<br>Sie erhalten diese E-Mail, weil Sie Neuigkeiten dieser Einrichtung oder dieses Themas abonniert und bestätigt haben.<br><a href="' . esc_url(self::link('manage')) . '" style="color:' . $ink . '">Abonnements verwalten</a> · <a href="{{ unsubscribe }}" style="color:' . $ink . '">Alle E-Mails abbestellen</a></td></tr>';
         return $html . '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
     }
 
@@ -621,6 +623,20 @@ class KN_Mail {
     private static function token() { return bin2hex(random_bytes(32)); }
     private static function token_hash($token) { return hash('sha256', $token); }
     private static function valid_token($token) { return is_string($token) && (bool)preg_match('/^[a-f0-9]{64}$/D', $token); }
+
+    /**
+     * Invitations of the network: one mail per address in a single Brevo request (each recipient sees only its own address).
+     * Needs the confirmed live setup like every other mail; in test operation nothing leaves the site.
+     */
+    public static function network_mail(array $to, $subject, $html, $reply = '') {
+        if (!self::is_live()) { return new WP_Error('kn_mail_disabled', 'Live-Versand ist nicht freigegeben.'); }
+        $to = array_values(array_filter(array_map('sanitize_email', $to), 'is_email'));
+        if (!$to) { return new WP_Error('kn_no_recipients', 'Keine gültige Empfängeradresse.'); }
+        $s = self::settings();
+        $payload = ['sender'=>['email'=>$s['sender_email'], 'name'=>'Netzwerk Konstanth'], 'subject'=>$subject, 'htmlContent'=>$html, 'textContent'=>html_entity_decode(wp_strip_all_tags(str_replace(['<br>','</p>','</h1>'], "\n", $html)), ENT_QUOTES, 'UTF-8'), 'messageVersions'=>array_map(function ($email) { return ['to'=>[['email'=>$email]]]; }, $to)];
+        if (is_email($reply)) { $payload['replyTo'] = ['email'=>$reply]; }
+        return self::api('POST', 'smtp/email', $payload);
+    }
 
     private static function service_mail($email, $subject, $html) {
         if (!self::is_live()) { return new WP_Error('kn_mail_disabled','Newsletter nicht aktiv.'); }
@@ -794,7 +810,7 @@ class KN_Mail {
         echo '<section class="kn-admin-panel"><h2>Zugangsdaten und Schalter</h2><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_mail_settings">';
         wp_nonce_field('kn_mail_settings');
         echo '<table class="form-table"><tr><th><label for="kn-api">Brevo API-Schlüssel</label></th><td><input id="kn-api" type="password" name="api_key" autocomplete="new-password" value="" class="regular-text"' . (defined('KN_BREVO_API_KEY') ? ' disabled' : '') . '><p class="description">' . (defined('KN_BREVO_API_KEY') ? 'Über KN_BREVO_API_KEY in der Serverkonfiguration gesetzt.' : ($s['api_key'] ? 'Schlüssel vorhanden. Leer lassen, um ihn beizubehalten.' : 'Noch kein Schlüssel gespeichert.')) . ' Sicherer als hier: in der wp-config.php der Website <code>define( \'KN_BREVO_API_KEY\', \'…\' );</code></p></td></tr>';
-        $hints = ['sender_email'=>'Die bei Brevo bestätigte Adresse, zum Beispiel rundmail@ihre-domain.de.', 'sender_name'=>'Für Bestätigungsmails, zum Beispiel „konstanth“. Rundmails tragen automatisch „Name der Einrichtung über konstanth“.', 'folder_id'=>'Die Nummer des Ordners, den Sie in Brevo für konstanth angelegt haben. Darin legt konstanth die Listen an.'];
+        $hints = ['sender_email'=>'Die bei Brevo bestätigte Adresse, zum Beispiel rundmail@ihre-domain.de.', 'sender_name'=>'Für Bestätigungsmails, zum Beispiel „konstanth“. Rundmails tragen automatisch „Name der Einrichtung über Konstanth“.', 'folder_id'=>'Die Nummer des Ordners, den Sie in Brevo für konstanth angelegt haben. Darin legt konstanth die Listen an.'];
         foreach (['sender_email'=>'Verifizierte Absenderadresse','sender_name'=>'Absendername','folder_id'=>'Brevo Ordner-ID'] as $field=>$label) {
             echo '<tr><th><label for="kn-' . esc_attr($field) . '">' . esc_html($label) . '</label></th><td><input class="regular-text" id="kn-' . esc_attr($field) . '" name="' . esc_attr($field) . '" type="' . ($field === 'folder_id' ? 'number" min="1' : ($field === 'sender_email' ? 'email' : 'text')) . '" value="' . esc_attr($s[$field]) . '"><p class="description">' . esc_html($hints[$field]) . '</p></td></tr>';
         }

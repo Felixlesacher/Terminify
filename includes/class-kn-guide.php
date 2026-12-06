@@ -6,6 +6,7 @@ class KN_Guide {
     public static function render() {
         if ( ! current_user_can( 'kn_access' ) ) wp_die( 'Keine Berechtigung.', '', array( 'response' => 403 ) );
         $admin = KN_Core::is_admin();
+        $network = current_user_can( KN_Network::CAP );
         $page = function ( $slug ) { return esc_url( admin_url( 'admin.php?page=' . $slug ) ); };
         $org = $admin ? 0 : KN_Core::org_id();
         $profile = $admin ? esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ) : ( $org ? esc_url( (string) get_edit_post_link( $org, 'raw' ) ) : '' );
@@ -24,9 +25,11 @@ class KN_Guide {
             'kn-nachricht' => 'Eine Nachricht schreiben',
             'kn-profil' => 'Unsere Einrichtung',
             'kn-rundmail' => 'Die Rundmail',
+            'kn-treffen' => 'Netzwerktreffen',
             'kn-bilder' => 'Bilder und Flyer',
             'kn-fragen' => 'Wenn etwas nicht klappt',
         );
+        if ( $network ) $chapters += array( 'kn-spenden' => 'Spenden für das Netzwerk' );
         if ( $admin ) $chapters += array(
             'kn-import' => 'Alte Mailtexte importieren',
             'kn-bausteine' => 'Bausteine auf der Website',
@@ -45,16 +48,16 @@ class KN_Guide {
 <section class="kn-guide-section" id="kn-start">
 <h2>So finden Sie sich zurecht</h2>
 <p>Nach dem Anmelden sehen Sie die Startseite „Was möchten Sie tun?“. Von hier aus kommen Sie überallhin.</p>
-<?php echo $shot( '01-startseite.jpg', 'Die Startseite „Was möchten Sie tun?“ mit den Kacheln „Veranstaltung eintragen“, „Stelle eintragen“, „Nachricht schreiben“, „Unsere Einrichtung“ und „Hilfe“, darunter die Listen „Ihre nächsten Veranstaltungen“ und „Ihre offenen Stellen“. Links steht das Menü.', array( array( 14, 18 ), array( 14, 29.5 ), array( 42.6, 29.5 ), array( 14, 43.5 ), array( 9, 40 ) ), 'Die Startseite einer Einrichtung.' ); ?>
+<?php echo $shot( '01-startseite.jpg', 'Die Startseite „Was möchten Sie tun?“ mit den Kacheln „Veranstaltung eintragen“, „Stelle eintragen“, „Nachricht schreiben“, „Unsere Einrichtung“ und „Hilfe“, rechts daneben die Kachel „Nächstes Netzwerktreffen“, darunter die Listen „Ihre nächsten Veranstaltungen“ und „Ihre offenen Stellen“. Links steht das Menü.', array( array( 14, 18 ), array( 14, 29.5 ), array( 42.6, 29.5 ), array( 14, 57.5 ), array( 9, 40 ) ), 'Die Startseite einer Einrichtung.' ); ?>
 <ol class="kn-guide-steps">
 <li>Die Kachel „Veranstaltung eintragen“ startet eine neue Veranstaltung. Mit „Stelle eintragen“ und „Nachricht schreiben“ geht es genauso.</li>
 <li>„Unsere Einrichtung“ öffnet Ihr Profil: Adresse, Logo und Spendenangaben.</li>
-<li>„Hilfe“ öffnet diese Seite.</li>
+<li>„Hilfe“ öffnet diese Seite. Rechts daneben steht das nächste Netzwerktreffen.</li>
 <li>Unter „Ihre nächsten Veranstaltungen“ stehen die nächsten Veranstaltungen Ihrer Einrichtung. Ein Klick auf den Titel öffnet die Veranstaltung zum Ändern. Rechts daneben stehen „Ihre offenen Stellen“.</li>
 <li>Das Menü links führt zu denselben Seiten.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
-<p>Das Menü heißt: Startseite, Veranstaltungen, Stellen, Nachrichten, Unsere Einrichtung, Rundmails, Hilfe. „Veranstaltungen“, „Stellen“ und „Nachrichten“ zeigen jeweils die Liste Ihrer Einträge. Unter „Rundmails“ sehen Sie, welche Rundmail geplant, verschickt oder angehalten ist.</p>
+<p>Das Menü heißt: Startseite, Veranstaltungen, Stellen, Nachrichten, Unsere Einrichtung, Rundmails, Hilfe. Das Konto des Netzwerks hat zusätzlich „Netzwerktreffen“ und „Spenden für das Netzwerk“. „Veranstaltungen“, „Stellen“ und „Nachrichten“ zeigen jeweils die Liste Ihrer Einträge. Unter „Rundmails“ sehen Sie, welche Rundmail geplant, verschickt oder angehalten ist.</p>
 <p>Beim Eintragen führt „‹ Zur Startseite“ oben links zurück. Oben rechts öffnet „Hilfe“ diese Seite in einem neuen Fenster, damit Ihre Eingaben stehen bleiben.</p>
 <p class="kn-guide-tip">Sie sehen und bearbeiten nur die Einträge Ihrer eigenen Einrichtung. Auf der Website steht als Veranstalter immer der Name der Einrichtung, nicht Ihr Benutzername.</p>
 </details>
@@ -202,7 +205,7 @@ class KN_Guide {
 <p>Das Profil stellt Ihre Einrichtung im Verzeichnis vor. Es hat keinen Assistenten: Alle Felder stehen auf einer Seite. <?php if ( $profile ) echo '<a href="' . $profile . '">' . ( $admin ? 'Institutionen öffnen' : 'Ihr Profil jetzt öffnen' ) . '</a>'; ?></p>
 <ol class="kn-guide-steps">
 <li>Öffnen Sie im Menü „Unsere Einrichtung“.</li>
-<li>Tragen Sie den Namen, eine Beschreibung und Ihre Kontaktdaten ein. Antworten auf Ihre Rundmails gehen an die Kontakt-E-Mail.</li>
+<li>Tragen Sie den Namen, eine Beschreibung, Ihre Angebote und Ihre Kontaktdaten ein. Antworten auf Ihre Rundmails gehen an die Kontakt-E-Mail.</li>
 <li>Wählen Sie das Logo und die passenden Institutionskategorien, zum Beispiel Schule oder Gesundheit.</li>
 <li>Klicken Sie oben rechts auf den Knopf zum Speichern.</li>
 </ol>
@@ -210,8 +213,9 @@ class KN_Guide {
 <ul class="kn-guide-list">
 <li><strong>Speichern:</strong> Oben rechts steht bei einem veröffentlichten Profil „Aktualisieren“. Ist es noch nicht veröffentlicht, heißen die Knöpfe „Speichern“ und „Veröffentlichen“.</li>
 <li><strong>Logo:</strong> quadratisch, 800 × 800 Pixel, am besten als PNG mit durchsichtigem Hintergrund. Es wird klein und rund gezeigt, lassen Sie also etwas Rand um das Motiv. Ohne Logo erscheinen die Anfangsbuchstaben in der Farbe Ihrer Kategorie.</li>
+<li><strong>Was wir anbieten:</strong> Eine Zeile pro Angebot, zum Beispiel „Waldorfkindergarten für Kinder von 3 bis 6 Jahren“. Die Liste steht auf der Seite Ihrer Einrichtung unter der Überschrift „Was wir anbieten“. Bleibt das Feld leer, erscheint auch die Überschrift nicht.</li>
 <li><strong>Adresse:</strong> Straße und Hausnummer, Postleitzahl, Ort, Land, Bundesland oder Kanton. Aus dieser Adresse kann der Assistent bei Veranstaltungen „Adresse unserer Einrichtung übernehmen“.</li>
-<li><strong>Förderung und Spenden:</strong> Unter „Eigene Förderinformationen / Spendenkonto“ schreiben Sie, wie man Sie unterstützen kann, etwa Spendenkonto und Verwendungszweck. Unter „Förder- oder Spendenlink“ steht die Adresse Ihrer Spendenseite. Beides erscheint in Ihrem Profil und im Bereich „Fördern“ der Website. konstanth wickelt selbst keine Zahlungen ab.</li>
+<li><strong>Förderung und Spenden:</strong> Unter „Eigene Förderinformationen / Spendenkonto“ schreiben Sie, wie man Sie unterstützen kann, etwa Spendenkonto und Verwendungszweck. Unter „Förder- oder Spendenlink“ steht die Adresse Ihrer Spendenseite. Beides erscheint in Ihrem Profil und im Bereich „Fördern“ der Website. Über Konstanth selbst läuft keine Zahlung.</li>
 <li>Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</li>
 </ul>
 </details>
@@ -237,6 +241,28 @@ class KN_Guide {
 <li><strong>Interne Hinweise</strong> stehen nie in der Rundmail.</li>
 </ul>
 </details>
+</section>
+
+<section class="kn-guide-section" id="kn-treffen">
+<h2>Netzwerktreffen</h2>
+<p>Das nächste Treffen des Netzwerks steht auf Ihrer Startseite in der Kachel „Nächstes Netzwerktreffen“: Titel, Datum, Ort und unter „Was ansteht“ die Tagesordnung. Auf der Website erscheinen die Treffen nicht.</p>
+<p>Lädt das Netzwerk per E-Mail ein, geht die Einladung an die Kontakt-E-Mail aus „Unsere Einrichtung“.</p>
+<?php if ( $network ) : ?>
+<ol class="kn-guide-steps">
+<li>Öffnen Sie im Menü <a href="<?php echo $page( 'kn-meetings' ); ?>">Netzwerktreffen</a>.</li>
+<li>Tragen Sie Titel, Datum, Beginn und Ort ein. Wenn nötig, auch einen Online-Link und was ansteht.</li>
+<li>Sollen alle Einrichtungen eine Einladung bekommen, setzen Sie das Häkchen „Einladung per E-Mail an alle Einrichtungen senden“.</li>
+<li>Klicken Sie auf „Speichern“. Oben steht dann, wie viele Einrichtungen die Einladung bekommen haben.</li>
+</ol>
+<details class="kn-guide-more"><summary>Mehr dazu</summary>
+<ul class="kn-guide-list">
+<li>Einrichtungen ohne Kontakt-E-Mail werden danach mit Namen genannt. Sie bekommen keine Einladung.</li>
+<li>Ändert sich etwas, öffnen Sie das Treffen mit „Bearbeiten“ und schicken die Einladung mit dem Häkchen noch einmal.</li>
+<li>Antworten auf die Einladung gehen an die Kontakt-E-Mail des Netzwerks.</li>
+<li>Solange die Plattform im Testbetrieb ist, geht keine Einladung hinaus.</li>
+</ul>
+</details>
+<?php endif; ?>
 </section>
 
 <section class="kn-guide-section" id="kn-bilder">
@@ -272,6 +298,26 @@ class KN_Guide {
 <dt>Das Hochladen bricht ab.</dt><dd>Die Datei ist vermutlich größer als erlaubt. Verkleinern Sie das Bild vorher, zum Beispiel auf 1600 Pixel Breite.</dd>
 </dl>
 </section>
+<?php if ( $network ) : ?>
+<section class="kn-guide-section" id="kn-spenden">
+<h2>Spenden für das Netzwerk</h2>
+<p>Auf der Seite „Fördern“ steht über den Einrichtungen, wie man das Netzwerk unterstützen kann. Dasselbe zeigt der Baustein „Spendenaufruf des Netzwerks“ auf der Startseite der Website.</p>
+<ol class="kn-guide-steps">
+<li>Öffnen Sie im Menü <a href="<?php echo $page( 'kn-network-donation' ); ?>">Spenden für das Netzwerk</a>.</li>
+<li>Tragen Sie unter „Spendenkonto“ den Kontoinhaber und die IBAN ein. Ohne IBAN steht auf der Website „Das Spendenkonto folgt in Kürze.“</li>
+<li>Für einen Spendenaufruf setzen Sie das Häkchen „Spendenaufruf auf der Website zeigen“ und tragen Überschrift, Text und, wenn Sie möchten, ein Spendenziel ein.</li>
+<li>Klicken Sie auf „Speichern“.</li>
+</ol>
+<details class="kn-guide-more"><summary>Mehr dazu</summary>
+<ul class="kn-guide-list">
+<li><strong>Stand:</strong> Was eingegangen ist, tragen Sie unter „Bisher eingegangen“ von Hand nach. Der Balken zeigt, wie viel vom Ziel schon da ist.</li>
+<li><strong>Ende:</strong> Nach dem Tag bei „Läuft bis“ steht wieder der allgemeine Text. Ohne Datum läuft der Aufruf, bis Sie das Häkchen entfernen.</li>
+<li><strong>Allgemeiner Text:</strong> Er steht da, wenn kein Aufruf läuft. Sie können ihn ändern.</li>
+<li>Über Konstanth selbst läuft keine Zahlung. Ein Link zu PayPal oder betterplace wird zum Knopf „Online spenden“.</li>
+</ul>
+</details>
+</section>
+<?php endif; ?>
 <?php if ( $admin ) : ?>
 
 <p class="kn-guide-divider">Nur für Administratoren</p>
@@ -301,6 +347,7 @@ class KN_Guide {
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
 <p>Kurzzeilen (Shortcodes) zum Kopieren und alle Einstellungen stehen unter <a href="<?php echo $page( 'konstanth' ); ?>">Übersicht und Shortcodes</a>.</p>
 <p class="kn-guide-tip">Der Knopf „Alle Veranstaltungen“ auf der Startseite und unten auf jeder Veranstaltungsseite führt automatisch zur ersten veröffentlichten Seite mit dem Baustein „konstanth: Veranstaltungen“. Wie die Seite heißt, spielt keine Rolle.</p>
+<p>Den Spendenaufruf des Netzwerks zeigt der Baustein „konstanth: Fördern“ von selbst über den Einrichtungen. Für die Startseite gibt es den Baustein „konstanth: Spendenaufruf des Netzwerks“. Sein Knopf führt zur Seite mit „konstanth: Fördern“.</p>
 </details>
 </section>
 
@@ -330,8 +377,10 @@ class KN_Guide {
 <li>Legen Sie unter <a href="<?php echo esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ); ?>">Institutionen</a> die Einrichtung an und veröffentlichen Sie sie.</li>
 <li>Legen Sie unter <a href="<?php echo esc_url( admin_url( 'user-new.php' ) ); ?>">Benutzer → Neu hinzufügen</a> ein Konto an und wählen Sie die Rolle <strong>Institution</strong>.</li>
 <li>Ordnen Sie im Abschnitt „konstanth · Institutionszugang“ die Einrichtung zu. Mehrere Konten pro Einrichtung sind möglich.</li>
+<li>Für das Netzwerk selbst legen Sie eine Einrichtung „Netzwerk Konstanth“ an und ein Konto mit der Rolle <strong>Netzwerk</strong>.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
+<p>Das Konto mit der Rolle Netzwerk kann alles, was eine Einrichtung kann. Dazu trägt es Netzwerktreffen ein und pflegt den Spendenaufruf. Konten, Einrichtungen und Einstellungen verwaltet es nicht.</p>
 <p>Institutionskonten bearbeiten nur die Einträge ihrer eigenen Einrichtung. Sie sehen weder die Übersicht der Shortcodes noch Darstellung, Kategorien oder „Brevo &amp; Versand“. Im Profil einer Einrichtung können Sie deren Rundmails sperren.</p>
 </details>
 </section>

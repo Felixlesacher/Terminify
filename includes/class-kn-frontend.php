@@ -12,7 +12,7 @@ class KN_Frontend {
     private $own_image = false;
 
     /** Every shortcode name and the method that renders it; also tells assets() which pages need the stylesheet. */
-    const SHORTCODES = array('konstanth_events' => 'events', 'konstanth_termine' => 'events', 'konstanth_veranstaltungen' => 'events', 'konstanth_jobs' => 'jobs', 'konstanth_stellen' => 'jobs', 'konstanth_institutions' => 'institutions', 'konstanth_institutionen' => 'institutions', 'konstanth_news' => 'news', 'konstanth_donations' => 'donations', 'konstanth_foerdern' => 'donations', 'konstanth_aktuelle_termine' => 'upcoming', 'konstanth_aktuelle_veranstaltungen' => 'upcoming', 'konstanth_upcoming' => 'upcoming');
+    const SHORTCODES = array('konstanth_events' => 'events', 'konstanth_termine' => 'events', 'konstanth_veranstaltungen' => 'events', 'konstanth_jobs' => 'jobs', 'konstanth_stellen' => 'jobs', 'konstanth_institutions' => 'institutions', 'konstanth_institutionen' => 'institutions', 'konstanth_news' => 'news', 'konstanth_donations' => 'donations', 'konstanth_foerdern' => 'donations', 'konstanth_aktuelle_termine' => 'upcoming', 'konstanth_aktuelle_veranstaltungen' => 'upcoming', 'konstanth_upcoming' => 'upcoming', 'konstanth_spendenaufruf' => 'network_donation', 'konstanth_network_donation' => 'network_donation');
 
     public function __construct() {
         foreach (self::SHORTCODES as $tag => $method) {
@@ -50,7 +50,7 @@ class KN_Frontend {
             foreach (array_merge(array_keys(self::SHORTCODES), array('konstanth_newsletter', 'kn_subscribe')) as $tag) {
                 if (has_shortcode($post->post_content, $tag)) { self::enqueue(); return; }
             }
-            foreach (array('events', 'jobs', 'institutions', 'news', 'donations', 'newsletter', 'upcoming') as $block) { if (function_exists('has_block') && has_block('konstanth/' . $block, $post)) { self::enqueue(); return; } }
+            foreach (array('events', 'jobs', 'institutions', 'news', 'donations', 'newsletter', 'upcoming', 'network-donation') as $block) { if (function_exists('has_block') && has_block('konstanth/' . $block, $post)) { self::enqueue(); return; } }
         }
     }
 
@@ -104,12 +104,16 @@ class KN_Frontend {
         foreach (array('events' => 'events', 'jobs' => 'jobs', 'institutions' => 'institutions', 'news' => 'news', 'donations' => 'donations') as $name => $method) {
             $attributes = $list; if ($name === 'events') { $attributes['layout']['default'] = 'list'; }
             if (in_array($name, array('jobs', 'institutions', 'donations'), true)) { $attributes['search'] = array('type' => 'boolean', 'default' => true); }
+            if ($name === 'donations') { $attributes['network'] = array('type' => 'boolean', 'default' => true); }
             register_block_type('konstanth/' . $name, array('api_version' => 3, 'editor_script' => 'kn-blocks', 'attributes' => $attributes, 'render_callback' => function ($a) use ($method) {
-                return $this->$method(array('institution' => absint($a['institution'] ?? 0), 'limit' => absint($a['limit'] ?? 12), 'layout' => ($a['layout'] ?? 'grid') === 'list' ? 'list' : 'grid', 'heading' => sanitize_text_field($a['heading'] ?? ''), 'search' => !isset($a['search']) || $a['search'] ? '1' : '0'));
+                return $this->$method(array('institution' => absint($a['institution'] ?? 0), 'limit' => absint($a['limit'] ?? 12), 'layout' => ($a['layout'] ?? 'grid') === 'list' ? 'list' : 'grid', 'heading' => sanitize_text_field($a['heading'] ?? ''), 'search' => !isset($a['search']) || $a['search'] ? '1' : '0', 'network' => !isset($a['network']) || $a['network'] ? '1' : '0'));
             }));
         }
         register_block_type('konstanth/upcoming', array('api_version' => 3, 'editor_script' => 'kn-blocks', 'attributes' => array('institution' => array('type' => 'number', 'default' => 0), 'limit' => array('type' => 'number', 'default' => 3), 'heading' => array('type' => 'string', 'default' => 'Unsere aktuellen Veranstaltungen'), 'button' => array('type' => 'string', 'default' => 'Alle Veranstaltungen'), 'link' => array('type' => 'string', 'default' => '')), 'render_callback' => function ($a) {
             return $this->upcoming(array('institution' => absint($a['institution'] ?? 0), 'limit' => absint($a['limit'] ?? 3), 'heading' => (string) ($a['heading'] ?? ''), 'button' => (string) ($a['button'] ?? ''), 'link' => (string) ($a['link'] ?? '')));
+        }));
+        register_block_type('konstanth/network-donation', array('api_version' => 3, 'editor_script' => 'kn-blocks', 'attributes' => array('link' => array('type' => 'string', 'default' => '')), 'render_callback' => function ($a) {
+            return $this->network_donation(array('link' => (string) ($a['link'] ?? '')));
         }));
         register_block_type('konstanth/newsletter', array('api_version' => 3, 'editor_script' => 'kn-blocks', 'attributes' => array('institution' => array('type' => 'number', 'default' => 0)), 'render_callback' => function ($a) { return KN_Mail::subscribe_form(array('institution' => absint($a['institution'] ?? 0))); }));
     }
@@ -367,6 +371,19 @@ class KN_Frontend {
         return $this->http_url($value);
     }
 
+    /** The page with the donations list ("Fördern"), for the button of the donation appeal. */
+    public static function donations_page_url() {
+        global $wpdb;
+        static $cached = null;
+        if (null !== $cached) { return $cached; }
+        $needles = array('[konstanth_donations', '[konstanth_foerdern', '<!-- wp:konstanth/donations ');
+        $where = implode(' OR ', array_fill(0, count($needles), 'post_content LIKE %s'));
+        $params = array_map(function ($needle) use ($wpdb) { return '%' . $wpdb->esc_like($needle) . '%'; }, $needles);
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where only repeats a fixed placeholder; all values are prepared.
+        $id = (int) $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' AND post_password = '' AND ($where) ORDER BY menu_order ASC, ID ASC LIMIT 1", $params));
+        return $cached = $id ? (string) get_permalink($id) : '';
+    }
+
     /** The published page that shows the event list (shortcode or block), for buttons that lead to all events. */
     public static function events_page_url() {
         global $wpdb;
@@ -385,7 +402,20 @@ class KN_Frontend {
     public function jobs($atts = array()) { return $this->listing('kn_job', $atts); }
     public function news($atts = array()) { return $this->listing('kn_news', $atts); }
     public function institutions($atts = array()) { return $this->listing('kn_institution', $atts); }
-    public function donations($atts = array()) { return $this->listing('kn_donation', $atts); }
+    /** "Fördern": the box of the network comes first, unless the list shows one institution or the page switches it off (network="0"). */
+    public function donations($atts = array()) {
+        $atts = (array) $atts;
+        $network = !isset($atts['network']) || !in_array(strtolower(trim((string) $atts['network'])), array('0', 'false', 'no', 'off', 'nein', 'aus'), true);
+        return ($network && !absint($atts['institution'] ?? 0) ? KN_Network::render(false) : '') . $this->listing('kn_donation', $atts);
+    }
+    /** The donation appeal of the network for other pages (start page): short, with a button to "Fördern". */
+    public function network_donation($atts = array()) {
+        $atts = shortcode_atts(array('link' => ''), (array) $atts);
+        $link = trim((string) $atts['link']);
+        // A path like /foerdern/ or a full address; anything else falls back to the page with the donations list.
+        $link = '' === $link ? '' : (0 === strpos($link, '/') && 0 !== strpos($link, '//') ? home_url($link) : esc_url_raw($link, array('http', 'https')));
+        return KN_Network::render(true, $link);
+    }
 
     /** Words of the search bar per list: label, hint in the empty field, one and several results, no result. */
     const SEARCH_WORDS = array(
@@ -490,6 +520,11 @@ class KN_Frontend {
         $html .= '<div class="kn-rich-text">' . $this->safe_html($post->post_content);
         $public = get_post_meta($post->ID, '_kn_public_info', true); if ($public && trim($public) !== trim($post->post_content)) { $html .= $this->safe_html($public); }
         $html .= '</div>';
+        if ($post->post_type === 'kn_institution') {
+            // "Was wir anbieten": one line per offer, as the institution entered it.
+            $offers = array_slice(array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) get_post_meta($post->ID, '_kn_offers', true))), 'strlen')), 0, 40);
+            if ($offers) { $html .= '<div class="kn-detail-box kn-offers"><h2>Was wir anbieten</h2><ul>' . implode('', array_map(function ($offer) { return '<li>' . esc_html(mb_substr($offer, 0, 200)) . '</li>'; }, $offers)) . '</ul></div>'; }
+        }
         if ($post->post_type === 'kn_job') {
             $application = get_post_meta($post->ID, '_kn_application', true); $url = $this->http_url($application);
             if ($application) { $html .= '<div class="kn-detail-box"><h2>Bewerbung</h2>' . ($url ? '<a class="kn-button" href="' . esc_url($url) . '" rel="external noopener">Zur Bewerbung ↗</a>' : $this->safe_html($application)) . '</div>'; }

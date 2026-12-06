@@ -11,13 +11,16 @@
     { name: 'news', title: 'konstanth: Nachrichten', icon: 'megaphone', description: 'Nachrichten der Einrichtungen.', layout: 'grid' },
     { name: 'donations', title: 'konstanth: Fördern', icon: 'heart', description: 'Förder- und Spendenangaben der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
     { name: 'upcoming', title: 'konstanth: Aktuelle Veranstaltungen', icon: 'calendar', description: 'Die nächsten Veranstaltungen nebeneinander, etwa für die Startseite, mit Knopf zu allen Veranstaltungen.', upcoming: true },
+    { name: 'network-donation', title: 'konstanth: Spendenaufruf des Netzwerks', icon: 'heart', description: 'Zeigt den Spendenaufruf des Netzwerks mit Spendenziel. Läuft keiner, steht der allgemeine Text da. Der Knopf führt zur Seite „Fördern“.', networkDonation: true },
     { name: 'newsletter', title: 'konstanth: Rundmail-Anmeldung', icon: 'email-alt', description: 'Anmeldung zu Themen und Einrichtungen mit Bestätigung per E-Mail.', newsletter: true }
   ];
   var institutions = [{ label: 'Alle Einrichtungen', value: 0 }].concat((data.institutions || []).map(function (item) { return { label: item.title, value: item.id }; }));
 
   defs.forEach(function (def) {
-    var attributes = { institution: { type: 'number', default: 0 } };
-    if (def.upcoming) {
+    var attributes = def.networkDonation ? { link: { type: 'string', default: '' } } : { institution: { type: 'number', default: 0 } };
+    if (def.networkDonation) {
+      // Only the target of the button; the text comes from "Spenden für das Netzwerk" in the backend.
+    } else if (def.upcoming) {
       attributes.limit = { type: 'number', default: 3 };
       attributes.heading = { type: 'string', default: 'Unsere aktuellen Veranstaltungen' };
       attributes.button = { type: 'string', default: 'Alle Veranstaltungen' };
@@ -27,6 +30,7 @@
       attributes.layout = { type: 'string', default: def.layout };
       attributes.heading = { type: 'string', default: '' };
       if (def.search) { attributes.search = { type: 'boolean', default: true }; }
+      if (def.name === 'donations') { attributes.network = { type: 'boolean', default: true }; }
     }
     blocks.registerBlockType('konstanth/' + def.name, {
       apiVersion: 3,
@@ -38,10 +42,12 @@
       supports: { html: false },
       edit: function (props) {
         var a = props.attributes, set = props.setAttributes;
-        var controls = [
+        var controls = def.networkDonation ? [] : [
           el(components.SelectControl, { key: 'institution', label: 'Einrichtung', value: a.institution, options: institutions, onChange: function (v) { set({ institution: parseInt(v, 10) || 0 }); } })
         ];
-        if (def.upcoming) {
+        if (def.networkDonation) {
+          controls.push(el(components.TextControl, { key: 'link', label: 'Ziel des Knopfs', help: 'Wenn Sie nichts eintragen, führt der Knopf zur Seite „Fördern“. Sonst tragen Sie eine Adresse wie /foerdern/ ein.', value: a.link, onChange: function (v) { set({ link: v }); } }));
+        } else if (def.upcoming) {
           controls.push(
             el(components.RangeControl, { key: 'limit', label: 'Anzahl Veranstaltungen', min: 1, max: 12, value: a.limit, onChange: function (v) { set({ limit: v || 3 }); } }),
             el(components.TextControl, { key: 'heading', label: 'Überschrift (leer = keine)', value: a.heading, onChange: function (v) { set({ heading: v }); } }),
@@ -55,6 +61,7 @@
             el(components.TextControl, { key: 'heading', label: 'Überschrift (optional)', value: a.heading, onChange: function (v) { set({ heading: v }); } })
           );
           if (def.search) { controls.push(el(components.ToggleControl, { key: 'search', label: 'Suchleiste anzeigen', checked: a.search !== false, onChange: function (v) { set({ search: !!v }); } })); }
+          if (def.name === 'donations') { controls.push(el(components.ToggleControl, { key: 'network', label: 'Spendenaufruf des Netzwerks darüber zeigen', checked: a.network !== false, onChange: function (v) { set({ network: !!v }); } })); }
         }
         return el('div', blockEditor.useBlockProps(),
           el(blockEditor.InspectorControls, null, el(components.PanelBody, { title: 'Einstellungen', initialOpen: true }, controls)),

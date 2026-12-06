@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.5.1
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ konstanth supports the collaboration of anthroposophic institutions on an existi
 
 * Gutenberg blocks in the block category "konstanth", each with a live preview in the editor and settings in the sidebar: Events (with filters, list and month calendar), Upcoming events (the next events side by side for the home page, with a button to all events), Jobs, Institutions, News, Donations and Newsletter signup.
 * Settings: institution (all or one), items per page (1-100), layout (list or grid) and an optional heading.
-* Shortcodes keep working: [konstanth_events], [konstanth_aktuelle_veranstaltungen], [konstanth_jobs], [konstanth_institutions], [konstanth_news], [konstanth_donations] and [konstanth_newsletter], plus German aliases for events, jobs, institutions and donations. The earlier name [konstanth_termine] still works.
+* Shortcodes keep working: [konstanth_events], [konstanth_aktuelle_veranstaltungen], [konstanth_jobs], [konstanth_institutions], [konstanth_news], [konstanth_donations], [konstanth_spendenaufruf] and [konstanth_newsletter], plus German aliases for events, jobs, institutions and donations. The earlier name [konstanth_termine] still works.
 
 **Design**
 
@@ -31,6 +31,7 @@ konstanth supports the collaboration of anthroposophic institutions on an existi
 * A dedicated user role "Institution". An administrator assigns each account to one fixed institution. Several accounts can share one institution.
 * Institution accounts can only edit the content and profile of their own institution and cannot see the sending settings. Administrators can edit everything.
 * On public pages the name of the institution is shown instead of the account name.
+* A role "Netzwerk" for the account of the network behind the platform: everything an institution account can do, plus network meetings (visible only to institution accounts, with an optional invitation by e-mail) and the donation appeal of the network on "Fördern" and the start page. It does not manage accounts, institutions or settings.
 
 **Categories with colours**
 
@@ -100,7 +101,7 @@ The plugin's own code is licensed GPLv2 or later. The Apache License 2.0 is comp
 == Data retention ==
 
 * Deactivating the plugin keeps all data and stops sending.
-* Uninstalling (deleting) the plugin keeps all data, unless the administrator has enabled "Remove all konstanth data on uninstall" in the sending settings (German label: "Beim Löschen des Plugins alle konstanth-Daten entfernen"). In that case events, jobs, news, institutions, categories, subscriptions, settings and the role are removed. Images in the media library, user accounts and data stored at Brevo are not removed.
+* Uninstalling (deleting) the plugin keeps all data, unless the administrator has enabled "Remove all konstanth data on uninstall" in the sending settings (German label: "Beim Löschen des Plugins alle konstanth-Daten entfernen"). In that case events, jobs, news, institutions, network meetings, categories, subscriptions, settings (including the donation appeal of the network) and the roles "Institution" and "Netzwerk" are removed. Images in the media library, user accounts and data stored at Brevo are not removed.
 * Subscriptions are included in the WordPress privacy tools "Export Personal Data" and "Erase Personal Data". Data held by Brevo must be checked in the Brevo account separately.
 
 == Frequently Asked Questions ==
@@ -118,6 +119,13 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.6.0 =
+* New: role "Netzwerk" for the account of the network. It can do everything an institution can (events, jobs, news, mails) and in addition enter network meetings and keep the donation appeal of the network. It does not manage accounts, institutions or settings.
+* New: donation appeal of the network ("Spenden für das Netzwerk" in the backend): account (holder, IBAN with checksum, BIC, bank, purpose), an optional link for online donations, a general text and an appeal with heading, text, goal, amount received so far (entered by hand) and an end date. On "Fördern" the appeal, or without one the general text, stands above the institutions automatically, with a progress bar and the account or "Das Spendenkonto folgt in Kürze." The new block "konstanth: Spendenaufruf des Netzwerks" (shortcode [konstanth_spendenaufruf], alias [konstanth_network_donation]) shows it on other pages with a button to "Fördern"; the button appears once an IBAN or a donation link is entered. On a page the box above the list can be switched off in the block "konstanth: Fördern" ("Spendenaufruf des Netzwerks darüber zeigen") or with network="0".
+* New: network meetings. They never appear on the website; institutions see the next one on their start page ("Nächstes Netzwerktreffen", next to the tiles) with place, online link and agenda. The network can invite all institutions by e-mail when saving a meeting: one mail per institution through Brevo to the contact e-mail in "Unsere Einrichtung", answers go to the network. Institutions without an address are named; nothing is sent in test operation. A second click or a running invitation never sends twice, an unclear answer from Brevo is noted, meetings in the past get no invitation, and online links (Teams, Zoom) are kept as entered.
+* New: "Was wir anbieten" in the profile of an institution, one line per offer, shown as a list on the page of the institution.
+* Changed: the sender of institution mails reads "… über Konstanth" with a capital K. The help explains meetings, the donation appeal and the offers.
 
 = 1.5.1 =
 * Fixed: the status line above the lists of events, jobs and news counted the entries of all institutions for institution accounts, for example "Entwurf (1)" for a draft of another institution, and the numbers did not match the list. Institutions now count only their own entries. The link "Meine" is gone for them, because entries belong to the institution and the list always shows all of them. Administrators see the counts of WordPress as before.

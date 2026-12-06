@@ -319,3 +319,31 @@ body:has(.kn-guide) .kn-guide-shot,body:has(.kn-guide) .kn-guide-steps li{break-
 body:has(.kn-guide) .kn-guide-more>summary{display:none}
 body:has(.kn-guide) .kn-guide-more{border-top:0;padding-top:0}
 }
+
+/* Netzwerk (1.6.0): nächstes Treffen auf der Startseite, Formulare für Treffen und Spenden. */
+.kn-start-meeting{display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:14px;padding:16px 20px;box-shadow:0 0 0 1px #d1d1d6;font-size:15px;line-height:1.45;color:var(--kn-ink)}
+.kn-start-meeting h2{margin:0;font-size:18px;font-weight:600;color:var(--kn-accent)}
+.kn-start-meeting p{margin:0}
+.kn-start-meeting summary{cursor:pointer;color:var(--kn-accent);font-weight:600}
+.kn-start-meeting summary:focus-visible{outline:2px solid var(--kn-focus);outline-offset:2px}
+.kn-start-meeting .kn-meeting-later{color:var(--kn-muted)}
+.kn-network .kn-admin-panel{max-width:760px}
+.kn-network .kn-network-now{font-size:15px;max-width:760px}
+.kn-network-form .kn-field{display:flex;flex-direction:column;gap:6px;margin:0 0 16px;max-width:640px}
+.kn-network-form .kn-field>label{font-size:16px;font-weight:600}
+.kn-network-form .kn-field .description{font-size:14px;color:var(--kn-muted)}
+.kn-network-form :is(input[type=text],input[type=url],input[type=date],input[type=time],textarea){box-sizing:border-box;width:100%;max-width:100%;min-height:44px;padding:8px 12px;font-size:16px;border:1px solid var(--kn-field-border);border-radius:10px;background:#fff}
+.kn-network-form :is(input,textarea):focus{border-color:var(--kn-accent);box-shadow:none;outline:3px solid var(--kn-focus);outline-offset:2px}
+.kn-network-form .kn-check>label{display:flex;gap:10px;align-items:flex-start;font-size:16px;font-weight:400}
+.kn-network-form .kn-field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px;max-width:640px}
+.kn-network-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.kn-meeting-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.kn-meeting-list li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--kn-line);font-size:15px}
+.kn-meeting-list li:last-child{border-bottom:0}
+.kn-meeting-links{display:flex;gap:14px;margin-left:auto}
+.kn-meeting-links .kn-delete{color:#b32d2e}
+.kn-pv-list{margin:4px 0 0;padding-left:18px}
+/* Fokus und Erfolgshinweise ebenfalls in den Farben der Website (WordPress setzt Blau und Grün). */
+/* :where hält das Gewicht so niedrig wie bei WordPress (a:focus); eigene Fokus-Stile des Plugins gewinnen weiter. */
+:where(body.kn-simple,body.kn-screen) a:focus{box-shadow:0 0 0 2px var(--kn-focus)}
+:is(body.kn-simple,body.kn-screen) .notice-success{border-left-color:var(--kn-success-ink)}

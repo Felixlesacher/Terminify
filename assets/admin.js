@@ -201,6 +201,15 @@
           el.textContent = lines.join('dataKnLines' in el.dataset ? '\n' : ', ');
           const row = el.closest('[data-kn-pv-row]') || el; row.hidden = !lines.length;
         });
+        // Lists such as "Was wir anbieten": one line per item, rebuilt only when the text changed.
+        preview.querySelectorAll('[data-kn-pv-list]').forEach(list => {
+          const lines = value('[name="kn_fields[' + list.dataset.knPvList + ']"]').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 40);
+          if (list.dataset.knShown !== lines.join('\n')) {
+            list.replaceChildren(...lines.map(line => { const item = document.createElement('li'); item.textContent = line; return item; }));
+            list.dataset.knShown = lines.join('\n');
+          }
+          (list.closest('[data-kn-pv-row]') || list).hidden = !lines.length;
+        });
         const price = preview.querySelector('[data-kn-pv-price]');
         if (price) {
           const mode = document.querySelector('[name="kn_fields[price_mode]"]:checked'), amount = field('price');
@@ -480,6 +489,16 @@
     const message = document.querySelector('.kn-error') || (done && !done.hidden ? done : null);
     if (message) { message.setAttribute('tabindex', '-1'); message.focus({ preventScroll: true }); }
   }
+
+  // Network forms: after the first click the button waits, so a second click does not save or invite twice.
+  document.querySelectorAll('form.kn-network-form').forEach(form => form.addEventListener('submit', () => {
+    const button = form.querySelector('button[type=submit]');
+    if (button) { button.dataset.knLabel = button.dataset.knLabel || button.textContent; window.setTimeout(() => { button.disabled = true; button.textContent = 'Wird gespeichert …'; }, 0); }
+  }));
+  // Back to the page with the browser's back button: the button works again.
+  window.addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('form.kn-network-form button[type=submit][disabled]').forEach(button => { button.disabled = false; if (button.dataset.knLabel) button.textContent = button.dataset.knLabel; }); });
+  // Deleting asks first (network meetings).
+  document.querySelectorAll('[data-kn-confirm]').forEach(link => link.addEventListener('click', e => { if (!window.confirm(link.dataset.knConfirm)) e.preventDefault(); }));
 
   // Help page: the print button prints the whole guide, with every "Mehr dazu" section opened.
   document.querySelectorAll('[data-kn-print]').forEach(button => { button.hidden = false; button.addEventListener('click', () => window.print()); });

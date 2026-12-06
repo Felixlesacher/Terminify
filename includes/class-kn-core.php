@@ -13,7 +13,7 @@ final class KN_Core {
     const FLYER_TYPES = array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf' );
     // The wide banner above an event page is a picture.
     const IMAGE_TYPES = array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' );
-    const FIELDS = array( 'location', 'public_info', 'internal_info', 'workload', 'deadline', 'application', 'email', 'phone', 'address', 'zip', 'city', 'region', 'country', 'website', 'donation', 'donation_url', 'mail_mode', 'source', 'registration_url', 'cancelled', 'price_mode', 'price' );
+    const FIELDS = array( 'location', 'public_info', 'internal_info', 'workload', 'deadline', 'application', 'email', 'phone', 'address', 'zip', 'city', 'region', 'country', 'website', 'donation', 'donation_url', 'mail_mode', 'source', 'registration_url', 'cancelled', 'price_mode', 'price', 'offers' );
     /** Addresses of events and institutions lie in Germany, Switzerland or Austria; the region comes from the list of its country. */
     const COUNTRIES = array( 'DE' => 'Deutschland', 'CH' => 'Schweiz', 'AT' => 'Österreich' );
     const REGIONS = array(
@@ -25,7 +25,7 @@ final class KN_Core {
     public function __construct() {
         add_action( 'init', array( __CLASS__, 'register' ) );
         add_action( 'init', array( __CLASS__, 'maybe_upgrade' ), 20 );
-        add_filter( 'wp_sitemaps_users_query_args', function ( $args ) { $args['role__not_in'] = array_merge( (array) ( $args['role__not_in'] ?? array() ), array( 'kn_institution' ) ); return $args; } );
+        add_filter( 'wp_sitemaps_users_query_args', function ( $args ) { $args['role__not_in'] = array_merge( (array) ( $args['role__not_in'] ?? array() ), array( 'kn_institution', 'kn_network' ) ); return $args; } );
         add_filter( 'the_author', array( __CLASS__, 'author_name' ) );
         add_filter( 'author_link', array( __CLASS__, 'author_link' ), 10, 2 );
         // Block themes render the author with blocks that bypass the_author.
@@ -33,7 +33,7 @@ final class KN_Core {
         add_filter( 'render_block_core/post-author', array( __CLASS__, 'author_block' ), 10, 3 );
         add_action( 'template_redirect', array( __CLASS__, 'hide_institution_authors' ) );
         // WordPress would redirect /?author=ID to /author/<login>/ before the 404 above; that redirect is dropped for institution accounts.
-        add_filter( 'redirect_canonical', function ( $redirect ) { $user = is_author() ? get_queried_object() : null; return $user instanceof WP_User && in_array( 'kn_institution', (array) $user->roles, true ) ? false : $redirect; } );
+        add_filter( 'redirect_canonical', function ( $redirect ) { $user = is_author() ? get_queried_object() : null; return $user instanceof WP_User && array_intersect( array( 'kn_institution', 'kn_network' ), (array) $user->roles ) ? false : $redirect; } );
         // Scheduled events are published by WP-Cron without the editor form; invalid ones fall back to draft.
         add_action( 'transition_post_status', array( __CLASS__, 'check_scheduled' ), 5, 3 );
         add_filter( 'display_post_states', array( __CLASS__, 'schedule_state' ), 10, 2 );
@@ -215,7 +215,11 @@ final class KN_Core {
         $caps = array( 'read', 'kn_access', 'upload_files', 'edit_kn_items', 'edit_others_kn_items', 'publish_kn_items', 'read_private_kn_items', 'delete_kn_items', 'delete_private_kn_items', 'delete_published_kn_items', 'delete_others_kn_items', 'edit_private_kn_items', 'edit_published_kn_items', 'create_kn_items' );
         add_role( 'kn_institution', 'Institution', array_fill_keys( $caps, true ) );
         $role = get_role( 'kn_institution' ); foreach ( $caps as $cap ) if ( $role ) $role->add_cap( $cap );
-        $admin = get_role( 'administrator' ); foreach ( array_merge( $caps, array( 'kn_manage_institutions' ) ) as $cap ) if ( $admin ) $admin->add_cap( $cap );
+        // The network: everything an institution may do, plus network meetings and the donation appeal; no accounts, institutions or settings.
+        $network_caps = array_merge( $caps, array( KN_Network::CAP ) );
+        add_role( 'kn_network', 'Netzwerk', array_fill_keys( $network_caps, true ) );
+        $network = get_role( 'kn_network' ); foreach ( $network_caps as $cap ) if ( $network ) $network->add_cap( $cap );
+        $admin = get_role( 'administrator' ); foreach ( array_merge( $caps, array( 'kn_manage_institutions', KN_Network::CAP ) ) as $cap ) if ( $admin ) $admin->add_cap( $cap );
         self::seed_terms();
         KN_Categories::ensure_defaults();
         self::seed();
@@ -271,7 +275,7 @@ final class KN_Core {
     public static function hide_institution_authors() {
         if ( ! is_author() ) return;
         $user = get_queried_object();
-        if ( $user instanceof WP_User && in_array( 'kn_institution', (array) $user->roles, true ) ) { global $wp_query; $wp_query->set_404(); status_header( 404 ); nocache_headers(); }
+        if ( $user instanceof WP_User && array_intersect( array( 'kn_institution', 'kn_network' ), (array) $user->roles ) ) { global $wp_query; $wp_query->set_404(); status_header( 404 ); nocache_headers(); }
     }
     private static function seed() {
         if ( get_option( 'kn_seed_installed' ) ) return;
@@ -385,7 +389,7 @@ final class KN_Core {
                 if ( ! is_scalar( $value ) ) continue;
                 if ( in_array( $key, array( 'website', 'donation_url', 'registration_url' ), true ) ) $value = esc_url_raw( $value, array( 'http', 'https' ) );
                 elseif ( 'email' === $key ) $value = sanitize_email( $value );
-                elseif ( in_array( $key, array( 'public_info', 'internal_info', 'donation' ), true ) ) $value = sanitize_textarea_field( $value );
+                elseif ( in_array( $key, array( 'public_info', 'internal_info', 'donation', 'offers' ), true ) ) $value = sanitize_textarea_field( $value );
                 else $value = sanitize_text_field( $value );
                 // Single-line fields get a sensible maximum; the page, the calendar file and Google read them.
                 $limits = array( 'location' => 120, 'address' => 120, 'zip' => 10, 'city' => 80 );
@@ -580,6 +584,8 @@ final class KN_Core {
         add_submenu_page( 'konstanth', $overview, $overview, 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ) );
         add_submenu_page( 'konstanth', 'Rundmails', 'Rundmails', 'kn_access', 'kn-mail', array( 'KN_Mail', 'render_admin' ) );
         add_submenu_page( 'konstanth', 'Alte Mailtexte importieren', 'Mailtexte importieren', 'kn_access', 'kn-import', array( __CLASS__, 'import_page' ) );
+        add_submenu_page( 'konstanth', 'Netzwerktreffen', 'Netzwerktreffen', KN_Network::CAP, 'kn-meetings', array( 'KN_Network', 'meetings_page' ) );
+        add_submenu_page( 'konstanth', 'Spenden für das Netzwerk', 'Spenden für das Netzwerk', KN_Network::CAP, 'kn-network-donation', array( 'KN_Network', 'donation_page' ) );
         add_submenu_page( 'konstanth', 'Hilfe', 'Hilfe', 'kn_access', 'kn-guide', array( 'KN_Guide', 'render' ) );
         add_submenu_page( 'konstanth', 'Brevo & Versand', 'Brevo & Versand', 'manage_options', 'kn-settings', array( 'KN_Mail', 'render_settings' ) );
         add_submenu_page( 'konstanth', 'Darstellung', 'Darstellung', 'manage_options', 'kn-display', array( __CLASS__, 'display_page' ) );
@@ -633,9 +639,10 @@ final class KN_Core {
         $value = get_post_meta( $post->ID, '_kn_' . $key, true );
         if ( in_array( $key, array( 'start', 'end' ), true ) && $value ) $value = wp_date( 'Y-m-d\TH:i', (int) $value );
         echo '<p class="kn-field"><label for="kn-' . esc_attr( $key ) . '">' . esc_html( $label ) . '</label>';
-        if ( 'textarea' === $type ) echo '<textarea rows="4" id="kn-' . esc_attr( $key ) . '" name="kn_fields[' . esc_attr( $key ) . ']">' . esc_textarea( $value ) . '</textarea>';
-        else echo '<input type="' . esc_attr( $type ) . '" id="kn-' . esc_attr( $key ) . '" name="kn_fields[' . esc_attr( $key ) . ']" value="' . esc_attr( $value ) . '">';
-        if ( $hint ) echo '<span class="description">' . esc_html( $hint ) . '</span>';
+        $described = $hint ? ' aria-describedby="kn-' . esc_attr( $key ) . '-hint"' : '';
+        if ( 'textarea' === $type ) echo '<textarea rows="4" id="kn-' . esc_attr( $key ) . '" name="kn_fields[' . esc_attr( $key ) . ']"' . $described . '>' . esc_textarea( $value ) . '</textarea>';
+        else echo '<input type="' . esc_attr( $type ) . '" id="kn-' . esc_attr( $key ) . '" name="kn_fields[' . esc_attr( $key ) . ']" value="' . esc_attr( $value ) . '"' . $described . '>';
+        if ( $hint ) echo '<span class="description" id="kn-' . esc_attr( $key ) . '-hint">' . esc_html( $hint ) . '</span>';
         echo '</p>';
     }
     /** A file chosen from the media library: hidden ID field, name, small preview for pictures, buttons to choose and remove. admin.js opens the library. */
@@ -734,9 +741,9 @@ final class KN_Core {
         $org = self::org_id();
         if ( $org ) add_submenu_page( 'konstanth', 'Unsere Einrichtung', 'Unsere Einrichtung', 'kn_access', 'post.php?post=' . $org . '&action=edit' );
         // Fixed order: start page, the entries, the own institution, mails, help.
-        $rank = array( 'konstanth' => 0, 'edit.php?post_type=kn_event' => 1, 'edit.php?post_type=kn_job' => 2, 'edit.php?post_type=kn_news' => 3, 'post.php?post=' . $org . '&action=edit' => 4, 'kn-mail' => 5, 'kn-guide' => 9 );
+        $rank = array( 'konstanth' => 0, 'edit.php?post_type=kn_event' => 1, 'edit.php?post_type=kn_job' => 2, 'edit.php?post_type=kn_news' => 3, 'post.php?post=' . $org . '&action=edit' => 4, 'kn-mail' => 5, 'kn-meetings' => 6, 'kn-network-donation' => 7, 'kn-guide' => 9 );
         $items = array_values( $submenu['konstanth'] ?? array() );
-        usort( $items, function ( $a, $b ) use ( $rank ) { return ( $rank[ $a[2] ] ?? 6 ) <=> ( $rank[ $b[2] ] ?? 6 ); } );
+        usort( $items, function ( $a, $b ) use ( $rank ) { return ( $rank[ $a[2] ] ?? 8 ) <=> ( $rank[ $b[2] ] ?? 8 ); } );
         $submenu['konstanth'] = $items;
     }
     /** The WordPress footer (thanks line and version number) says nothing to institution accounts. */
@@ -787,7 +794,7 @@ final class KN_Core {
             echo '<div class="kn-pv-foot"><span>Alle Veranstaltungen</span></div>';
         } elseif ( 'kn_institution' === $post->post_type ) {
             echo '<div class="kn-pv-org"><img class="kn-pv-logo" alt="" data-kn-pv="image"><div><p class="kn-pv-title" data-kn-pv="title"></p><p class="kn-pv-meta" data-kn-pv-join="zip city"></p></div></div>';
-            echo '<div class="kn-pv-text"><p data-kn-pv="text"></p><dl class="kn-pv-facts"><div data-kn-pv-row="address"><dt>Adresse</dt><dd data-kn-pv-join="address|zip city|region,country" data-kn-lines></dd></div><div data-kn-pv-row="email"><dt>E-Mail</dt><dd data-kn-pv-field="email"></dd></div><div data-kn-pv-row="phone"><dt>Telefon</dt><dd data-kn-pv-field="phone"></dd></div><div data-kn-pv-row="website"><dt>Website</dt><dd data-kn-pv-field="website"></dd></div></dl>';
+            echo '<div class="kn-pv-text"><p data-kn-pv="text"></p><div class="kn-pv-box" data-kn-pv-row="offers"><strong>Was wir anbieten</strong><ul class="kn-pv-list" data-kn-pv-list="offers"></ul></div><dl class="kn-pv-facts"><div data-kn-pv-row="address"><dt>Adresse</dt><dd data-kn-pv-join="address|zip city|region,country" data-kn-lines></dd></div><div data-kn-pv-row="email"><dt>E-Mail</dt><dd data-kn-pv-field="email"></dd></div><div data-kn-pv-row="phone"><dt>Telefon</dt><dd data-kn-pv-field="phone"></dd></div><div data-kn-pv-row="website"><dt>Website</dt><dd data-kn-pv-field="website"></dd></div></dl>';
             echo '<div class="kn-pv-box" data-kn-pv-row="donation"><strong>Diese Einrichtung unterstützen</strong><p data-kn-pv-field="donation"></p></div></div>';
         } else {
             echo '<img class="kn-pv-wide" alt="" data-kn-pv="image"><div class="kn-pv-text">' . ( '' !== $org_name ? '<p class="kn-pv-meta">' . esc_html( $org_name ) . '</p>' : '' ) . '<p class="kn-pv-title" data-kn-pv="title"></p>';
@@ -840,7 +847,9 @@ final class KN_Core {
             echo '<fieldset class="kn-topic-choices"><legend>Institutionskategorien</legend>';
             $chosen = wp_get_object_terms( $post->ID, 'kn_institution_type', array( 'fields' => 'ids' ) );
             foreach ( KN_Categories::terms( 'kn_institution_type' ) as $term ) echo '<label><input type="checkbox" name="kn_org_types[]" value="' . (int) $term->term_id . '" ' . checked( ! is_wp_error( $chosen ) && in_array( (int) $term->term_id, $chosen, true ), true, false ) . '> <span class="kn-swatch" style="background:' . esc_attr( $term->kn_bg ) . ';color:' . esc_attr( $term->kn_ink ) . '">' . esc_html( $term->name ) . '</span></label>';
-            echo '</fieldset>'; self::address_fields( $post ); echo '<div class="kn-field-grid">'; self::input( $post, 'email', 'Kontakt-E-Mail', 'email' ); self::input( $post, 'phone', 'Telefon', 'tel' ); echo '</div>';
+            echo '</fieldset>';
+            self::input( $post, 'offers', 'Was wir anbieten (freiwillig)', 'textarea', 'Eine Zeile pro Angebot, zum Beispiel „Waldorfkindergarten für Kinder von 3 bis 6 Jahren“. Die Liste steht auf der Seite Ihrer Einrichtung.' );
+            self::address_fields( $post ); echo '<div class="kn-field-grid">'; self::input( $post, 'email', 'Kontakt-E-Mail', 'email' ); self::input( $post, 'phone', 'Telefon', 'tel' ); echo '</div>';
             self::input( $post, 'website', 'Website', 'url' ); self::input( $post, 'donation', 'Eigene Förderinformationen / Spendenkonto', 'textarea' ); self::input( $post, 'donation_url', 'Förder- oder Spendenlink', 'url' );
             $source = get_post_meta( $post->ID, '_kn_source', true ); if ( $source ) echo '<p class="description">Testprofil aus öffentlichen Angaben: <a target="_blank" rel="noopener noreferrer" href="' . esc_url( $source ) . '">Originalquelle prüfen</a>. Keine medizinischen Leistungsversprechen oder Öffnungszeiten übernommen.</p>';
             echo '<p class="description">Das Bild oben ist Ihr Logo. Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</p>';
@@ -866,7 +875,7 @@ final class KN_Core {
     }
     public static function user_field( $user ) {
         if ( ! current_user_can( 'manage_options' ) ) return;
-        echo '<h2>konstanth · Institutionszugang</h2><table class="form-table"><tr><th><label for="kn-user-org">Feste Institution</label></th><td>'; wp_nonce_field( 'kn_assign_org', 'kn_user_nonce' ); self::org_select( 'kn_user_org', (int) get_user_meta( $user->ID, '_kn_institution_id', true ) ); echo '<p class="description">Zusätzlich die Rolle „Institution“ wählen. Ohne Zuordnung kann das Konto keine Inhalte anlegen. Mehrere Konten können derselben Institution zugeordnet sein.</p></td></tr></table>';
+        echo '<h2>konstanth · Institutionszugang</h2><table class="form-table"><tr><th><label for="kn-user-org">Feste Institution</label></th><td>'; wp_nonce_field( 'kn_assign_org', 'kn_user_nonce' ); self::org_select( 'kn_user_org', (int) get_user_meta( $user->ID, '_kn_institution_id', true ) ); echo '<p class="description">Zusätzlich die Rolle „Institution“ wählen, für das Konto des Netzwerks die Rolle „Netzwerk“. Ohne Zuordnung kann das Konto keine Inhalte anlegen. Mehrere Konten können derselben Institution zugeordnet sein.</p></td></tr></table>';
     }
     public static function new_user_field( $operation ) { if ( 'add-new-user' === $operation ) self::user_field( (object) array( 'ID' => 0 ) ); }
     public static function save_user( $user_id ) {
@@ -946,7 +955,7 @@ final class KN_Core {
         foreach ( $actions as $action ) echo '<a class="kn-overview-action" href="' . esc_url( $action[0] ) . '"><strong>' . esc_html( $action[1] ) . '</strong><span>' . esc_html( $action[2] ) . '</span></a>';
         echo '</nav>';
         echo '<div class="kn-admin-panels"><section class="kn-admin-panel"><h2>Bausteine & Shortcodes</h2><p>Erstellen Sie Ihre Seite wie gewohnt. Im WordPress-Editor fügen Sie einen konstanth-Block ein, zum Beispiel „konstanth: Veranstaltungen“. Er hat eine Live-Vorschau, die Einstellungen stehen in der Seitenleiste. Alternativ funktionieren die Kurzzeilen unten in einem Shortcode-Block oder Page Builder. Kopfbereich, Navigation, Seitentitel und Footer bleiben bei Ihrem Theme.</p>';
-        foreach ( array( 'konstanth_events' => 'Veranstaltungen mit Filtern, Liste und Kalender', 'konstanth_aktuelle_veranstaltungen' => 'Aktuelle Veranstaltungen, z. B. für die Startseite', 'konstanth_jobs' => 'Stellenbörse', 'konstanth_institutions' => 'Institutionsverzeichnis', 'konstanth_news' => 'Nachrichten', 'konstanth_donations' => 'Förderinformationen', 'konstanth_newsletter' => 'Rundmail-Anmeldung' ) as $code => $label ) echo '<div class="kn-shortcode"><div><strong>' . esc_html( $label ) . '</strong><code>[' . esc_html( $code ) . ']</code></div><button class="button" type="button" data-kn-copy="[' . esc_attr( $code ) . ']">Kopieren</button></div>';
+        foreach ( array( 'konstanth_events' => 'Veranstaltungen mit Filtern, Liste und Kalender', 'konstanth_aktuelle_veranstaltungen' => 'Aktuelle Veranstaltungen, z. B. für die Startseite', 'konstanth_jobs' => 'Stellenbörse', 'konstanth_institutions' => 'Institutionsverzeichnis', 'konstanth_news' => 'Nachrichten', 'konstanth_donations' => 'Förderinformationen', 'konstanth_spendenaufruf' => 'Spendenaufruf des Netzwerks, z. B. für die Startseite', 'konstanth_newsletter' => 'Rundmail-Anmeldung' ) as $code => $label ) echo '<div class="kn-shortcode"><div><strong>' . esc_html( $label ) . '</strong><code>[' . esc_html( $code ) . ']</code></div><button class="button" type="button" data-kn-copy="[' . esc_attr( $code ) . ']">Kopieren</button></div>';
         echo '<p class="description">Optional: <code>[konstanth_events institution="123" limit="12"]</code> zeigt nur die Einrichtung mit dieser ID. Die ID steht in der Institutionstabelle. <code>[konstanth_aktuelle_veranstaltungen limit=&quot;3&quot;]</code> zeigt die nächsten Veranstaltungen nebeneinander mit der Überschrift „Unsere aktuellen Veranstaltungen“ und einem Knopf „Alle Veranstaltungen“ im Stil Ihres Themes; der Knopf führt automatisch zur Seite mit der Veranstaltungsliste (anderes Ziel mit <code>link=&quot;/veranstaltungen/&quot;</code>, eigene Texte mit <code>heading</code> und <code>button</code>). Die ältere Kurzzeile <code>[konstanth_termine]</code> funktioniert weiter. Die Farben der Themen und Einrichtungsarten stellen Sie unter „Kategorien & Farben“ ein; die CSS-Variable <code>--kn-accent</code> passt zusätzlich die Akzentfarbe an.</p></section>';
         echo '<section class="kn-admin-panel"><h2>Plattform einrichten</h2><h3>Institutionszugänge</h3><ol><li>Institution erstellen oder den Testentwurf „Praxis Anthropos AG“ prüfen und veröffentlichen.</li><li>Unter Benutzer ein Konto anlegen, Rolle „Institution“ wählen und die Institution zuordnen.</li><li>Mit diesem Konto testen: Nur Inhalte der zugewiesenen Einrichtung sind bearbeitbar.</li></ol><p>Administratoren verwalten als Plattformverantwortliche alle Einrichtungen und Einstellungen. Institutionskonten sehen weder diese Shortcodes noch die Verwaltung und haben keinen Zugriff auf Brevo-Schlüssel.</p><p><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ) . '">Institutionen verwalten</a> <a class="button" href="' . esc_url( admin_url( 'user-new.php' ) ) . '">Benutzer anlegen</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=kn-categories' ) ) . '">Kategorien & Farben</a></p>';
         echo '<h3>Darstellung</h3><p>Das Standard-Kopfbild der Veranstaltungsseiten wählen Sie unter <a href="' . esc_url( admin_url( 'admin.php?page=kn-display' ) ) . '">Darstellung</a>. Die Farben sind „Goldlicht“, die Schrift kommt aus Ihrem Theme.</p>';
@@ -964,9 +973,15 @@ final class KN_Core {
             array( admin_url( 'post-new.php?post_type=kn_news' ), 'Nachricht schreiben', 'Neuigkeiten aus Ihrer Einrichtung' ),
             array( (string) get_edit_post_link( $org, 'raw' ), 'Unsere Einrichtung', 'Adresse, Logo und Spendenangaben ändern' ),
         );
+        if ( $org && current_user_can( KN_Network::CAP ) ) {
+            $actions[] = array( admin_url( 'admin.php?page=kn-meetings' ), 'Netzwerktreffen', 'Eintragen und die Einrichtungen einladen' );
+            $actions[] = array( admin_url( 'admin.php?page=kn-network-donation' ), 'Spenden für das Netzwerk', 'Spendenaufruf und Spendenkonto' );
+        }
         $actions[] = array( admin_url( 'admin.php?page=kn-guide' ), 'Hilfe', 'Schritt für Schritt erklärt' );
         echo '<nav class="kn-start-actions" aria-label="Was möchten Sie tun?">';
         foreach ( $actions as $action ) echo '<a class="kn-start-action" href="' . esc_url( $action[0] ) . '"><strong>' . esc_html( $action[1] ) . '</strong><span>' . esc_html( $action[2] ) . '</span></a>';
+        // The next network meeting fills the free place next to the tiles; only members of the network see it.
+        if ( $org ) echo KN_Network::meeting_card(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
         echo '</nav>';
         if ( ! $org ) { echo '</div>'; return; }
         $states = array( 'publish' => 'auf der Website', 'future' => 'geplant', 'draft' => 'noch nicht auf der Website', 'pending' => 'zur Prüfung' );
