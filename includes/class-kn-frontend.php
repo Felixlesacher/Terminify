@@ -31,11 +31,13 @@ class KN_Frontend {
         add_filter('render_block_core/post-title', array($this, 'theme_title'), 10, 3);
         add_filter('body_class', function ($classes) { if (is_singular('kn_event')) { $classes[] = 'kn-event-page-active'; if (KN_Core::banner(get_queried_object_id())) { $classes[] = 'kn-event-has-banner'; } } return $classes; });
         add_action('init', array($this, 'register_blocks'));
-        add_filter('block_categories_all', function ($categories) { $categories[] = array('slug' => 'konstanth', 'title' => 'konstanth'); return $categories; });
+        add_filter('block_categories_all', function ($categories) { $categories[] = array('slug' => 'konstanth', 'title' => 'KonstAnth'); return $categories; });
         // The block editor shows the same styles as the website, including the category colours.
         add_action('enqueue_block_assets', function () { if (is_admin()) { self::enqueue(); } });
         // Past events stay reachable for shared links but leave sitemaps and the search index.
         add_filter('wp_sitemaps_posts_query_args', function ($args, $post_type) { if ($post_type === 'kn_event') { $args['meta_query'] = array(array('key' => '_kn_end', 'value' => time(), 'compare' => '>=', 'type' => 'NUMERIC')); } return $args; }, 10, 2);
+        // Yoast SEO replaces the WordPress sitemap with its own and reads the database directly; the same entries leave it.
+        add_filter('wpseo_exclude_from_sitemap_by_post_ids', array($this, 'sitemap_hidden_ids'));
         add_action('admin_post_kn_ics', array($this, 'download_ics'));
         add_action('admin_post_nopriv_kn_ics', array($this, 'download_ics'));
     }
@@ -599,6 +601,20 @@ class KN_Frontend {
         return preg_replace_callback('#(?:<p>\s*)?' . preg_quote(self::PLACEHOLDER, '#') . '(?:\s*</p>)?#', function () use ($html) { return $html; }, $content, 1);
     }
 
+    /**
+     * Entries the WordPress sitemap leaves out, for Yoast's sitemap (Yoast queries the database itself, past the scope of the plugin):
+     * events without an end or with an end before now, and events, jobs and news whose institution is not public
+     * (the same rule as KN_Core::scope_read_where for visitors). IDs other plugins exclude are kept.
+     */
+    public function sitemap_hidden_ids($ids) {
+        global $wpdb;
+        $p = $wpdb->posts;
+        $m = $wpdb->postmeta;
+        $past = $wpdb->get_col($wpdb->prepare("SELECT $p.ID FROM $p LEFT JOIN $m kn_end ON kn_end.post_id=$p.ID AND kn_end.meta_key='_kn_end' WHERE $p.post_type='kn_event' AND $p.post_status='publish' AND (kn_end.meta_value IS NULL OR CAST(kn_end.meta_value AS SIGNED) < %d)", time()));
+        $orphans = $wpdb->get_col("SELECT $p.ID FROM $p WHERE $p.post_type IN ('kn_event','kn_job','kn_news') AND $p.post_status='publish' AND NOT EXISTS (SELECT 1 FROM $m kn_owner_meta INNER JOIN $p kn_owner_post ON kn_owner_post.ID=CAST(kn_owner_meta.meta_value AS UNSIGNED) WHERE kn_owner_meta.post_id=$p.ID AND kn_owner_meta.meta_key='_kn_org' AND kn_owner_post.post_type='kn_institution' AND kn_owner_post.post_status='publish' AND kn_owner_post.post_password='')");
+        return array_values(array_unique(array_merge(array_map('intval', (array) $ids), array_map('intval', (array) $past), array_map('intval', (array) $orphans))));
+    }
+
     public function robots($robots) {
         // Filter and calendar combinations are endless; only the unfiltered page belongs in search results.
         foreach (array_keys($_GET) as $key) { if (preg_match('/^kn_[1-9][0-9]*$/D', (string) $key)) { $robots['noindex'] = true; $robots['follow'] = true; break; } }
@@ -683,6 +699,6 @@ class KN_Frontend {
     public function download_ics() {
         $id = isset($_GET['event']) && is_scalar($_GET['event']) ? absint($_GET['event']) : 0; $ics = self::ics_content($id);
         if (!$ics) { wp_die('Diese Veranstaltung ist nicht öffentlich verfügbar.', 'Veranstaltung nicht verfügbar', array('response' => 404)); }
-        nocache_headers(); header('Content-Type: text/calendar; charset=utf-8'); header('Content-Disposition: attachment; filename="konstanth-veranstaltung-' . $id . '.ics"'); header('X-Content-Type-Options: nosniff'); echo $ics; exit;
+        nocache_headers(); header('Content-Type: text/calendar; charset=utf-8'); header('Content-Disposition: attachment; filename="KonstAnth-Veranstaltung-' . $id . '.ics"'); header('X-Content-Type-Options: nosniff'); echo $ics; exit;
     }
 }

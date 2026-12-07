@@ -65,7 +65,7 @@ final class KN_Core {
         add_action( 'admin_menu', array( __CLASS__, 'menus' ) );
         add_action( 'admin_head', array( __CLASS__, 'hide_add_new' ) );
         add_action( 'add_meta_boxes', array( __CLASS__, 'meta_boxes' ) );
-        // After every other plugin and the theme: boxes that konstanth entries do not need leave the form.
+        // After every other plugin and the theme: boxes that KonstAnth entries do not need leave the form.
         add_action( 'add_meta_boxes', array( __CLASS__, 'tidy_meta_boxes' ), 99 );
         add_filter( 'wp_editor_settings', array( __CLASS__, 'editor_settings' ), 10, 2 );
         add_filter( 'login_redirect', array( __CLASS__, 'login_redirect' ), 10, 3 );
@@ -238,6 +238,9 @@ final class KN_Core {
         KN_Mail::activate();
         KN_Mail::detect_page();
         self::split_addresses();
+        // 1.6.1: the default sender name in the old spelling follows the new name; a name of one's own stays.
+        $mail = get_option( 'kn_mail_settings' );
+        if ( is_array( $mail ) && 'konstanth' === strtolower( (string) ( $mail['sender_name'] ?? '' ) ) && 'KonstAnth' !== $mail['sender_name'] ) { $mail['sender_name'] = 'KonstAnth'; update_option( 'kn_mail_settings', $mail, false ); }
         update_option( 'kn_version', KN_VERSION, false );
     }
     /** Up to 1.2 institutions had one field "Postleitzahl / Ort". Where postcode and town are recognisable (e.g. "CH-8280 Kreuzlingen"), they move to their own fields. */
@@ -578,7 +581,7 @@ final class KN_Core {
     }
     public static function upload_types( $mimes ) { return ! self::is_admin() && current_user_can( 'kn_access' ) ? array_intersect_key( $mimes, array_flip( array( 'jpg|jpeg|jpe', 'png', 'webp', 'gif', 'pdf' ) ) ) : $mimes; }
     public static function menus() {
-        add_menu_page( 'konstanth', 'konstanth', 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ), 'dashicons-calendar-alt', 26 );
+        add_menu_page( 'KonstAnth', 'KonstAnth', 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ), 'dashicons-calendar-alt', 26 );
         // Shortcodes are for whoever builds the website; institution accounts get a plain overview.
         $overview = self::is_admin() ? 'Übersicht & Shortcodes' : 'Startseite';
         add_submenu_page( 'konstanth', $overview, $overview, 'kn_access', 'konstanth', array( __CLASS__, 'dashboard' ) );
@@ -590,7 +593,7 @@ final class KN_Core {
         add_submenu_page( 'konstanth', 'Brevo & Versand', 'Brevo & Versand', 'manage_options', 'kn-settings', array( 'KN_Mail', 'render_settings' ) );
         add_submenu_page( 'konstanth', 'Darstellung', 'Darstellung', 'manage_options', 'kn-display', array( __CLASS__, 'display_page' ) );
         // WordPress adds no "new" page for post types inside a plugin menu and then checks post-new.php against
-        // Posts → Add New, which institution accounts may not use. Registered here, the check uses the konstanth menu;
+        // Posts → Add New, which institution accounts may not use. Registered here, the check uses the KonstAnth menu;
         // hide_add_new() takes the entries out of the visible menu again.
         foreach ( self::types() as $type ) { $object = get_post_type_object( $type ); if ( $object ) add_submenu_page( 'konstanth', $object->labels->add_new_item, $object->labels->new_item, $object->cap->create_posts, 'post-new.php?post_type=' . $type ); }
     }
@@ -600,14 +603,14 @@ final class KN_Core {
         foreach ( $submenu['konstanth'] ?? array() as $index => $item ) if ( 0 === strpos( $item[2], 'post-new.php?post_type=' ) ) unset( $submenu['konstanth'][ $index ] );
         if ( 'post-new.php' === $pagenow && in_array( $typenow, self::types(), true ) ) $submenu_file = 'edit.php?post_type=' . $typenow;
     }
-    /** A screen of konstanth: its entries, lists and own pages. */
+    /** A screen of KonstAnth: its entries, lists and own pages. */
     private static function own_screen( $screen ) {
         return $screen && ( in_array( $screen->post_type, self::types(), true ) || false !== strpos( $screen->id, 'kn-' ) || false !== strpos( $screen->id, 'konstanth' ) );
     }
     public static function admin_assets() {
         $screen = get_current_screen();
         $own = self::own_screen( $screen );
-        // Institution accounts get the colours of the website on every screen (profile, media); the scripts only where konstanth works.
+        // Institution accounts get the colours of the website on every screen (profile, media); the scripts only where KonstAnth works.
         if ( ! $own && ! ( $screen && self::simple_account() ) ) return;
         // Version plus file time, so browsers pick up changed admin files right after an update.
         $version = function ( $file ) { return KN_VERSION . ( is_file( KN_PATH . 'assets/' . $file ) ? '.' . filemtime( KN_PATH . 'assets/' . $file ) : '' ); };
@@ -697,16 +700,16 @@ final class KN_Core {
         $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
         return $screen && 'post' === $screen->base && in_array( $screen->post_type, self::types(), true );
     }
-    /** konstanth editors open in the focus layout (admin.css): no WordPress bars, a toolbar on top, the form left and a preview right. */
+    /** KonstAnth editors open in the focus layout (admin.css): no WordPress bars, a toolbar on top, the form left and a preview right. */
     public static function focus_body_class( $classes ) {
         if ( self::simple_account() ) $classes .= ' kn-simple';
-        // Every screen of konstanth (also lists and the mail pages for administrators) uses the colours of the website.
+        // Every screen of KonstAnth (also lists and the mail pages for administrators) uses the colours of the website.
         if ( self::own_screen( function_exists( 'get_current_screen' ) ? get_current_screen() : null ) ) $classes .= ' kn-screen';
         return self::focus_screen() ? $classes . ' kn-focus' : $classes;
     }
     /** Institution accounts get the plain backend: own start page, short menu, larger text. */
     public static function simple_account() { return get_current_user_id() && current_user_can( 'kn_access' ) && ! self::is_admin(); }
-    /** WordPress and theme boxes that konstanth entries do not use. The publish box stays: its buttons do the saving. */
+    /** WordPress and theme boxes that KonstAnth entries do not use. The publish box stays: its buttons do the saving. */
     public static function tidy_meta_boxes() {
         // Administrators keep excerpt, address part and author (the classic view uses them); nobody needs the rest here.
         $boxes = array( 'postcustom' => 'normal', 'commentstatusdiv' => 'normal', 'commentsdiv' => 'normal', 'revisionsdiv' => 'normal', '_kad_classic_meta_control' => 'side' );
@@ -875,7 +878,7 @@ final class KN_Core {
     }
     public static function user_field( $user ) {
         if ( ! current_user_can( 'manage_options' ) ) return;
-        echo '<h2>konstanth · Institutionszugang</h2><table class="form-table"><tr><th><label for="kn-user-org">Feste Institution</label></th><td>'; wp_nonce_field( 'kn_assign_org', 'kn_user_nonce' ); self::org_select( 'kn_user_org', (int) get_user_meta( $user->ID, '_kn_institution_id', true ) ); echo '<p class="description">Zusätzlich die Rolle „Institution“ wählen, für das Konto des Netzwerks die Rolle „Netzwerk“. Ohne Zuordnung kann das Konto keine Inhalte anlegen. Mehrere Konten können derselben Institution zugeordnet sein.</p></td></tr></table>';
+        echo '<h2>KonstAnth · Institutionszugang</h2><table class="form-table"><tr><th><label for="kn-user-org">Feste Institution</label></th><td>'; wp_nonce_field( 'kn_assign_org', 'kn_user_nonce' ); self::org_select( 'kn_user_org', (int) get_user_meta( $user->ID, '_kn_institution_id', true ) ); echo '<p class="description">Zusätzlich die Rolle „Institution“ wählen, für das Konto des Netzwerks die Rolle „Netzwerk“. Ohne Zuordnung kann das Konto keine Inhalte anlegen. Mehrere Konten können derselben Institution zugeordnet sein.</p></td></tr></table>';
     }
     public static function new_user_field( $operation ) { if ( 'add-new-user' === $operation ) self::user_field( (object) array( 'ID' => 0 ) ); }
     public static function save_user( $user_id ) {
@@ -912,8 +915,8 @@ final class KN_Core {
         $reason = $edited && self::can_manage( $edited ) ? (string) get_post_meta( $edited, '_kn_schedule_error', true ) : '';
         if ( '' !== $reason ) echo '<div class="notice notice-warning"><p><strong>Die geplante Veröffentlichung wurde abgebrochen.</strong> ' . esc_html( $reason ) . ' Der Eintrag ist jetzt noch nicht auf der Website. Ergänzen Sie die fehlenden Angaben und veröffentlichen Sie ihn erneut.</p></div>';
         $zone = get_option( 'timezone_string' );
-        if ( self::is_admin() && ( ! $zone || 'UTC' === $zone ) ) echo '<div class="notice notice-warning"><p><strong>konstanth:</strong> Die Zeitzone der Website ist nicht auf eine Stadt eingestellt. Veranstaltungen und Kalenderdateien können dadurch um eine bis zwei Stunden verschoben sein. Bitte unter <a href="' . esc_url( admin_url( 'options-general.php' ) ) . '">Einstellungen → Allgemein</a> zum Beispiel „Berlin“ oder „Zürich“ wählen.</p></div>';
-        if ( current_user_can( 'kn_access' ) && ! self::is_admin() && ! self::org_id() ) echo '<div class="notice notice-warning"><p>Ihr Zugang ist noch keiner Einrichtung zugeordnet. Bitte wenden Sie sich an die Betreuung von konstanth.</p></div>';
+        if ( self::is_admin() && ( ! $zone || 'UTC' === $zone ) ) echo '<div class="notice notice-warning"><p><strong>KonstAnth:</strong> Die Zeitzone der Website ist nicht auf eine Stadt eingestellt. Veranstaltungen und Kalenderdateien können dadurch um eine bis zwei Stunden verschoben sein. Bitte unter <a href="' . esc_url( admin_url( 'options-general.php' ) ) . '">Einstellungen → Allgemein</a> zum Beispiel „Berlin“ oder „Zürich“ wählen.</p></div>';
+        if ( current_user_can( 'kn_access' ) && ! self::is_admin() && ! self::org_id() ) echo '<div class="notice notice-warning"><p>Ihr Zugang ist noch keiner Einrichtung zugeordnet. Bitte wenden Sie sich an die Betreuung von KonstAnth.</p></div>';
     }
     /** Display settings (administrators): the default banner above every event page. */
     public static function display_page() {
@@ -943,7 +946,7 @@ final class KN_Core {
     public static function dashboard() {
         if ( ! current_user_can( 'kn_access' ) ) wp_die( 'Keine Berechtigung.', '', array( 'response' => 403 ) );
         if ( ! self::is_admin() ) { self::start_page(); return; }
-        echo '<div class="wrap kn-admin kn-overview"><h1>konstanth</h1><p class="kn-admin-intro">Zusammenarbeit anthroposophischer Einrichtungen. Ihre Website, Ihre Gestaltung, dazu die Bausteine von konstanth.</p>';
+        echo '<div class="wrap kn-admin kn-overview"><h1>KonstAnth</h1><p class="kn-admin-intro">Zusammenarbeit anthroposophischer Einrichtungen. Ihre Website, Ihre Gestaltung, dazu die Bausteine von KonstAnth.</p>';
         $actions = array(
             array( admin_url( 'post-new.php?post_type=kn_event' ), 'Neue Veranstaltung', 'Vortrag, Kurs oder Fest mit Datum, Ort und Bild.' ),
             array( admin_url( 'post-new.php?post_type=kn_job' ), 'Neue Stelle', 'Ein Stellenangebot für die Stellenbörse.' ),
@@ -954,7 +957,7 @@ final class KN_Core {
         echo '<nav class="kn-overview-actions" aria-label="Schnellzugriff">';
         foreach ( $actions as $action ) echo '<a class="kn-overview-action" href="' . esc_url( $action[0] ) . '"><strong>' . esc_html( $action[1] ) . '</strong><span>' . esc_html( $action[2] ) . '</span></a>';
         echo '</nav>';
-        echo '<div class="kn-admin-panels"><section class="kn-admin-panel"><h2>Bausteine & Shortcodes</h2><p>Erstellen Sie Ihre Seite wie gewohnt. Im WordPress-Editor fügen Sie einen konstanth-Block ein, zum Beispiel „konstanth: Veranstaltungen“. Er hat eine Live-Vorschau, die Einstellungen stehen in der Seitenleiste. Alternativ funktionieren die Kurzzeilen unten in einem Shortcode-Block oder Page Builder. Kopfbereich, Navigation, Seitentitel und Footer bleiben bei Ihrem Theme.</p>';
+        echo '<div class="kn-admin-panels"><section class="kn-admin-panel"><h2>Bausteine & Shortcodes</h2><p>Erstellen Sie Ihre Seite wie gewohnt. Im WordPress-Editor fügen Sie einen KonstAnth-Block ein, zum Beispiel „KonstAnth: Veranstaltungen“. Er hat eine Live-Vorschau, die Einstellungen stehen in der Seitenleiste. Alternativ funktionieren die Kurzzeilen unten in einem Shortcode-Block oder Page Builder. Kopfbereich, Navigation, Seitentitel und Footer bleiben bei Ihrem Theme.</p>';
         foreach ( array( 'konstanth_events' => 'Veranstaltungen mit Filtern, Liste und Kalender', 'konstanth_aktuelle_veranstaltungen' => 'Aktuelle Veranstaltungen, z. B. für die Startseite', 'konstanth_jobs' => 'Stellenbörse', 'konstanth_institutions' => 'Institutionsverzeichnis', 'konstanth_news' => 'Nachrichten', 'konstanth_donations' => 'Förderinformationen', 'konstanth_spendenaufruf' => 'Spendenaufruf des Netzwerks, z. B. für die Startseite', 'konstanth_newsletter' => 'Rundmail-Anmeldung' ) as $code => $label ) echo '<div class="kn-shortcode"><div><strong>' . esc_html( $label ) . '</strong><code>[' . esc_html( $code ) . ']</code></div><button class="button" type="button" data-kn-copy="[' . esc_attr( $code ) . ']">Kopieren</button></div>';
         echo '<p class="description">Optional: <code>[konstanth_events institution="123" limit="12"]</code> zeigt nur die Einrichtung mit dieser ID. Die ID steht in der Institutionstabelle. <code>[konstanth_aktuelle_veranstaltungen limit=&quot;3&quot;]</code> zeigt die nächsten Veranstaltungen nebeneinander mit der Überschrift „Unsere aktuellen Veranstaltungen“ und einem Knopf „Alle Veranstaltungen“ im Stil Ihres Themes; der Knopf führt automatisch zur Seite mit der Veranstaltungsliste (anderes Ziel mit <code>link=&quot;/veranstaltungen/&quot;</code>, eigene Texte mit <code>heading</code> und <code>button</code>). Die ältere Kurzzeile <code>[konstanth_termine]</code> funktioniert weiter. Die Farben der Themen und Einrichtungsarten stellen Sie unter „Kategorien & Farben“ ein; die CSS-Variable <code>--kn-accent</code> passt zusätzlich die Akzentfarbe an.</p></section>';
         echo '<section class="kn-admin-panel"><h2>Plattform einrichten</h2><h3>Institutionszugänge</h3><ol><li>Institution erstellen oder den Testentwurf „Praxis Anthropos AG“ prüfen und veröffentlichen.</li><li>Unter Benutzer ein Konto anlegen, Rolle „Institution“ wählen und die Institution zuordnen.</li><li>Mit diesem Konto testen: Nur Inhalte der zugewiesenen Einrichtung sind bearbeitbar.</li></ol><p>Administratoren verwalten als Plattformverantwortliche alle Einrichtungen und Einstellungen. Institutionskonten sehen weder diese Shortcodes noch die Verwaltung und haben keinen Zugriff auf Brevo-Schlüssel.</p><p><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ) . '">Institutionen verwalten</a> <a class="button" href="' . esc_url( admin_url( 'user-new.php' ) ) . '">Benutzer anlegen</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=kn-categories' ) ) . '">Kategorien & Farben</a></p>';

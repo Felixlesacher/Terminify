@@ -1,6 +1,6 @@
 /* Farben wie auf der Website (Design „Goldlicht“ in frontend.css): Knöpfe, Links, Fokus und Hinweise im Backend nutzen dieselben Töne. */
 :root{--kn-accent:#80621b;--kn-accent-hover:#6b5216;--kn-accent-contrast:#fff;--kn-ink:#1f1b16;--kn-muted:#6b6155;--kn-paper:#fbf9f4;--kn-soft:#ede6d9;--kn-line:#e4dccd;--kn-field-border:#8c7f6e;--kn-focus:#5f4813;--kn-success-bg:#cdf1e1;--kn-success-ink:#0b5a3e}
-/* WordPress-Bedienelemente in denselben Farben: auf allen Seiten von konstanth (body.kn-screen, auch Listen und Rundmails) und für Einrichtungskonten überall.
+/* WordPress-Bedienelemente in denselben Farben: auf allen Seiten von KonstAnth (body.kn-screen, auch Listen und Rundmails) und für Einrichtungskonten überall.
    WordPress 7 nimmt Häkchen, Auswahlknöpfe und Fokus aus diesen Variablen; Knöpfe, Links, Menü und Werkzeugleiste sind fest blau und werden unten einzeln umgestellt. */
 html body.kn-simple,html body.kn-screen,.kn-admin{--wp-admin-theme-color:#80621b;--wp-admin-theme-color--rgb:128,98,27;--wp-admin-theme-color-darker-10:#6b5216;--wp-admin-theme-color-darker-10--rgb:107,82,22;--wp-admin-theme-color-darker-20:#5f4813;--wp-admin-theme-color-darker-20--rgb:95,72,19}
 :is(body.kn-simple,body.kn-screen) :is(.button:not(.button-primary):not(.button-link),.page-title-action){color:var(--kn-accent);border-color:var(--kn-accent);background:#fff}

@@ -1,11 +1,11 @@
 <?php
 /**
- * Plugin Name: konstanth – Einrichtungen, Veranstaltungen & Rundmails
+ * Plugin Name: KonstAnth – Einrichtungen, Veranstaltungen & Rundmails
  * Description: Veranstaltungen, Stellen, Einrichtungen und Nachrichten als Gutenberg-Blöcke und Shortcodes für Ihre eigenen Seiten. Mit Institutionszugängen, Kategorien und Farben und optionaler Brevo-Rundmail.
- * Version: 1.6.0
+ * Version: 1.6.1
  * Requires at least: 6.6
  * Requires PHP: 8.0
- * Author: konstanth
+ * Author: KonstAnth
  * License: GPL-2.0-or-later
  * Text Domain: konstanth
  * Update URI: https://github.com/Felixlesacher/Terminify
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KN_VERSION', '1.6.0' );
+define( 'KN_VERSION', '1.6.1' );
 define( 'KN_FILE', __FILE__ );
 define( 'KN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'KN_URL', plugin_dir_url( __FILE__ ) );

@@ -1,6 +1,6 @@
 <?php
 /**
- * The network behind konstanth: its own role, the donation appeal on "Fördern" and the start page,
+ * The network behind KonstAnth: its own role, the donation appeal on "Fördern" and the start page,
  * and network meetings that only member institutions see, in their backend.
  */
 if ( ! defined( 'ABSPATH' ) ) exit;
@@ -67,7 +67,7 @@ class KN_Network {
      */
     public static function render( $compact = false, $link = '' ) {
         $d = self::donation(); $appeal = self::appeal_active( $d );
-        $title = $appeal ? $d['title'] : 'Das Netzwerk Konstanth unterstützen';
+        $title = $appeal ? $d['title'] : 'Das Netzwerk KonstAnth unterstützen';
         $text = $appeal ? $d['text'] : $d['general'];
         if ( $compact && mb_strlen( $text ) > 280 ) $text = rtrim( mb_substr( $text, 0, 280 ) ) . ' …';
         $html = KN_Frontend::portal( 'kn-network-donation' . ( $compact ? ' kn-network-compact' : '' ) );
@@ -126,7 +126,7 @@ class KN_Network {
         self::field( 'bic', 'BIC (freiwillig)', $field( 'bic' ) );
         echo '</div>';
         self::field( 'bank', 'Bank (freiwillig)', $field( 'bank' ) );
-        self::field( 'purpose', 'Verwendungszweck (freiwillig)', $field( 'purpose' ), 'text', 'Zum Beispiel „Spende Netzwerk Konstanth“.' );
+        self::field( 'purpose', 'Verwendungszweck (freiwillig)', $field( 'purpose' ), 'text', 'Zum Beispiel „Spende Netzwerk KonstAnth“.' );
         self::field( 'link', 'Link zum Online-Spenden (freiwillig)', $field( 'link' ), 'url', 'Zum Beispiel eine Seite bei PayPal oder betterplace. Daraus wird der Knopf „Online spenden“.' );
         echo '</section><p><button type="submit" class="button button-primary">Speichern</button></p></form></div>';
     }
@@ -356,7 +356,7 @@ class KN_Network {
         if ( '' !== $place ) $html .= '<p style="font-size:16px;margin:0 0 8px"><strong>Wo:</strong> ' . esc_html( $place ) . '</p>';
         if ( self::http( $online ) ) $html .= '<p style="font-size:16px;margin:0 0 8px"><strong>Online:</strong> <a style="color:#80621b" href="' . esc_url( $online ) . '">' . esc_html( $online ) . '</a></p>';
         if ( '' !== trim( $meeting->post_content ) ) $html .= '<div style="font-size:16px;line-height:1.5;margin:16px 0">' . wpautop( esc_html( $meeting->post_content ) ) . '</div>';
-        $html .= '<p style="font-size:14px;color:#6b6155;margin:16px 0 0">Diese Einladung geht an alle Einrichtungen im Netzwerk Konstanth. ' . ( $answer ? 'Antworten Sie einfach auf diese E-Mail, wenn Sie zu- oder absagen möchten. ' : '' ) . 'Sie finden das Treffen auch auf Ihrer Startseite, wenn Sie sich bei Konstanth anmelden.</p></div>';
+        $html .= '<p style="font-size:14px;color:#6b6155;margin:16px 0 0">Diese Einladung geht an alle Einrichtungen im Netzwerk KonstAnth. ' . ( $answer ? 'Antworten Sie einfach auf diese E-Mail, wenn Sie zu- oder absagen möchten. ' : '' ) . 'Sie finden das Treffen auch auf Ihrer Startseite, wenn Sie sich bei KonstAnth anmelden.</p></div>';
         return $html;
     }
 

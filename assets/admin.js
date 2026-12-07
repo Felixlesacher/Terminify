@@ -2,7 +2,7 @@
   'use strict';
   const body = document.body;
   const value = selector => { const el = document.querySelector(selector); return el ? el.value : ''; };
-  // A form field of konstanth by its name; lists give the visible text of the chosen option.
+  // A form field of KonstAnth by its name; lists give the visible text of the chosen option.
   const field = name => { const el = document.querySelector('[name="kn_fields[' + name + ']"]'); if (!el) return ''; return el.tagName === 'SELECT' ? (el.value ? el.options[el.selectedIndex].text : '') : el.value.trim(); };
   // Builds an element with attributes and text, without HTML strings.
   const make = (tag, attributes, text) => {

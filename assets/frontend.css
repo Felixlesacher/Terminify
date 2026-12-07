@@ -1,9 +1,9 @@
 /*
- * konstanth – Design „Farbstimmungen“ in den Farben „Goldlicht“: warmes Gold, Creme und dunkles Braun passend zu hellbeigen Seiten.
+ * KonstAnth – Design „Farbstimmungen“ in den Farben „Goldlicht“: warmes Gold, Creme und dunkles Braun passend zu hellbeigen Seiten.
  * Die Farben sind fest „Goldlicht“, unabhängig von der Palette des Themes; eigene Farben über die Variablen unten.
  * Alle Regeln gelten nur innerhalb der Plugin-Bausteine (.kn-portal); das Theme gestaltet die Seite.
  * Schrift und Grundgröße kommen vom Theme. Das Layout richtet sich nach der Breite des Bausteins (Container Queries).
- * Kategorie-Farben setzt konstanth unter „Kategorien & Farben“ als --kn-badge-bg / --kn-badge-ink (.kn-term-ID, [data-term]).
+ * Kategorie-Farben setzt KonstAnth unter „Kategorien & Farben“ als --kn-badge-bg / --kn-badge-ink (.kn-term-ID, [data-term]).
  * Eigene Anpassungen: Variablen auf .kn-portal überschreiben, z. B. .kn-portal { --kn-accent: #385c48; }
  */
 .kn-portal {
@@ -262,7 +262,7 @@
 }
 
 /* Aktuelle Veranstaltungen (z. B. Startseite): Überschrift und Knopf kommen im Stil des Themes, der Knopf mit denselben runden Ecken wie alle
-   konstanth-Knöpfe; darunter die nächsten Veranstaltungen nebeneinander */
+   KonstAnth-Knöpfe; darunter die nächsten Veranstaltungen nebeneinander */
 .kn-upcoming { margin-block: 0 2rem; }
 .kn-upcoming-head { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; justify-content: space-between; margin-bottom: 1.25rem; }
 .kn-upcoming-head .kn-upcoming-title, .kn-upcoming-head .kn-upcoming-more { margin: 0; }

@@ -1,4 +1,4 @@
-# konstanth – Einrichtungen, Veranstaltungen & Rundmails
+# KonstAnth – Einrichtungen, Veranstaltungen & Rundmails
 
 WordPress-Plugin für die Zusammenarbeit anthroposophischer Einrichtungen: Veranstaltungen, Stellen, Einrichtungen und Nachrichten als Gutenberg-Blöcke und Shortcodes, mit Zugängen für Einrichtungen, Kategorien mit eigenen Farben und optionalen Rundmails über Brevo. Oberfläche und öffentliche Texte sind auf Deutsch.
 

@@ -1,18 +1,18 @@
-/* konstanth – Gutenberg-Blöcke mit Live-Vorschau. Dynamische Blöcke: Die Ausgabe erzeugt der Server, wie beim Shortcode. */
+/* KonstAnth – Gutenberg-Blöcke mit Live-Vorschau. Dynamische Blöcke: Die Ausgabe erzeugt der Server, wie beim Shortcode. */
 (function (blocks, element, blockEditor, components, ServerSideRender) {
   'use strict';
   if (!blocks || !ServerSideRender) { return; }
   var el = element.createElement;
   var data = window.knBlocks || { institutions: [] };
   var defs = [
-    { name: 'events', title: 'konstanth: Veranstaltungen', icon: 'calendar-alt', description: 'Veranstaltungen mit Filtern, Liste und Monatskalender.', layout: 'list' },
-    { name: 'jobs', title: 'konstanth: Stellen', icon: 'id-alt', description: 'Offene Stellen der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
-    { name: 'institutions', title: 'konstanth: Einrichtungen', icon: 'groups', description: 'Verzeichnis der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
-    { name: 'news', title: 'konstanth: Nachrichten', icon: 'megaphone', description: 'Nachrichten der Einrichtungen.', layout: 'grid' },
-    { name: 'donations', title: 'konstanth: Fördern', icon: 'heart', description: 'Förder- und Spendenangaben der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
-    { name: 'upcoming', title: 'konstanth: Aktuelle Veranstaltungen', icon: 'calendar', description: 'Die nächsten Veranstaltungen nebeneinander, etwa für die Startseite, mit Knopf zu allen Veranstaltungen.', upcoming: true },
-    { name: 'network-donation', title: 'konstanth: Spendenaufruf des Netzwerks', icon: 'heart', description: 'Zeigt den Spendenaufruf des Netzwerks mit Spendenziel. Läuft keiner, steht der allgemeine Text da. Der Knopf führt zur Seite „Fördern“.', networkDonation: true },
-    { name: 'newsletter', title: 'konstanth: Rundmail-Anmeldung', icon: 'email-alt', description: 'Anmeldung zu Themen und Einrichtungen mit Bestätigung per E-Mail.', newsletter: true }
+    { name: 'events', title: 'KonstAnth: Veranstaltungen', icon: 'calendar-alt', description: 'Veranstaltungen mit Filtern, Liste und Monatskalender.', layout: 'list' },
+    { name: 'jobs', title: 'KonstAnth: Stellen', icon: 'id-alt', description: 'Offene Stellen der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
+    { name: 'institutions', title: 'KonstAnth: Einrichtungen', icon: 'groups', description: 'Verzeichnis der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
+    { name: 'news', title: 'KonstAnth: Nachrichten', icon: 'megaphone', description: 'Nachrichten der Einrichtungen.', layout: 'grid' },
+    { name: 'donations', title: 'KonstAnth: Fördern', icon: 'heart', description: 'Förder- und Spendenangaben der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
+    { name: 'upcoming', title: 'KonstAnth: Aktuelle Veranstaltungen', icon: 'calendar', description: 'Die nächsten Veranstaltungen nebeneinander, etwa für die Startseite, mit Knopf zu allen Veranstaltungen.', upcoming: true },
+    { name: 'network-donation', title: 'KonstAnth: Spendenaufruf des Netzwerks', icon: 'heart', description: 'Zeigt den Spendenaufruf des Netzwerks mit Spendenziel. Läuft keiner, steht der allgemeine Text da. Der Knopf führt zur Seite „Fördern“.', networkDonation: true },
+    { name: 'newsletter', title: 'KonstAnth: Rundmail-Anmeldung', icon: 'email-alt', description: 'Anmeldung zu Themen und Einrichtungen mit Bestätigung per E-Mail.', newsletter: true }
   ];
   var institutions = [{ label: 'Alle Einrichtungen', value: 0 }].concat((data.institutions || []).map(function (item) { return { label: item.title, value: item.id }; }));
 

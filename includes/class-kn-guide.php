@@ -1,5 +1,5 @@
 <?php
-/** konstanth → Hilfe: short chapters with screenshots for institution accounts; administrators also see the platform chapters. */
+/** KonstAnth → Hilfe: short chapters with screenshots for institution accounts; administrators also see the platform chapters. */
 defined( 'ABSPATH' ) || exit;
 
 class KN_Guide {
@@ -41,7 +41,7 @@ class KN_Guide {
         ?>
 <div class="wrap kn-admin kn-guide">
 <h1>Hilfe</h1>
-<p class="kn-admin-intro">Hier steht, wie Sie Veranstaltungen, Stellen und Nachrichten eintragen und Ihre Einrichtung vorstellen. Jedes Kapitel erklärt eine Aufgabe, mit Bildern aus dem Programm. <?php echo $admin ? 'Am Ende folgen die Kapitel zur Einrichtung der Plattform.' : 'Fragen zur Website selbst beantwortet die Betreuung von konstanth.'; ?></p>
+<p class="kn-admin-intro">Hier steht, wie Sie Veranstaltungen, Stellen und Nachrichten eintragen und Ihre Einrichtung vorstellen. Jedes Kapitel erklärt eine Aufgabe, mit Bildern aus dem Programm. <?php echo $admin ? 'Am Ende folgen die Kapitel zur Einrichtung der Plattform.' : 'Fragen zur Website selbst beantwortet die Betreuung von KonstAnth.'; ?></p>
 <p><button type="button" class="kn-guide-print" data-kn-print hidden>Hilfe drucken</button></p>
 <nav class="kn-guide-toc" aria-label="Inhalt der Hilfe"><?php foreach ( $chapters as $id => $title ) echo '<a href="#' . esc_attr( $id ) . '">' . esc_html( $title ) . '</a>'; ?></nav>
 
@@ -215,7 +215,7 @@ class KN_Guide {
 <li><strong>Logo:</strong> quadratisch, 800 × 800 Pixel, am besten als PNG mit durchsichtigem Hintergrund. Es wird klein und rund gezeigt, lassen Sie also etwas Rand um das Motiv. Ohne Logo erscheinen die Anfangsbuchstaben in der Farbe Ihrer Kategorie.</li>
 <li><strong>Was wir anbieten:</strong> Eine Zeile pro Angebot, zum Beispiel „Waldorfkindergarten für Kinder von 3 bis 6 Jahren“. Die Liste steht auf der Seite Ihrer Einrichtung unter der Überschrift „Was wir anbieten“. Bleibt das Feld leer, erscheint auch die Überschrift nicht.</li>
 <li><strong>Adresse:</strong> Straße und Hausnummer, Postleitzahl, Ort, Land, Bundesland oder Kanton. Aus dieser Adresse kann der Assistent bei Veranstaltungen „Adresse unserer Einrichtung übernehmen“.</li>
-<li><strong>Förderung und Spenden:</strong> Unter „Eigene Förderinformationen / Spendenkonto“ schreiben Sie, wie man Sie unterstützen kann, etwa Spendenkonto und Verwendungszweck. Unter „Förder- oder Spendenlink“ steht die Adresse Ihrer Spendenseite. Beides erscheint in Ihrem Profil und im Bereich „Fördern“ der Website. Über Konstanth selbst läuft keine Zahlung.</li>
+<li><strong>Förderung und Spenden:</strong> Unter „Eigene Förderinformationen / Spendenkonto“ schreiben Sie, wie man Sie unterstützen kann, etwa Spendenkonto und Verwendungszweck. Unter „Förder- oder Spendenlink“ steht die Adresse Ihrer Spendenseite. Beides erscheint in Ihrem Profil und im Bereich „Fördern“ der Website. Über KonstAnth selbst läuft keine Zahlung.</li>
 <li>Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</li>
 </ul>
 </details>
@@ -223,7 +223,7 @@ class KN_Guide {
 
 <section class="kn-guide-section" id="kn-rundmail">
 <h2>Die Rundmail</h2>
-<p>Zu jeder Veranstaltung, Stelle und Nachricht kann konstanth eine Rundmail verschicken. Titel, Bild und Text kommen aus Ihrem Eintrag.</p>
+<p>Zu jeder Veranstaltung, Stelle und Nachricht kann KonstAnth eine Rundmail verschicken. Titel, Bild und Text kommen aus Ihrem Eintrag.</p>
 <ol class="kn-guide-steps">
 <li>Wählen Sie im Schritt „Rundmail“: „Keine“, „Sofort“ oder „Nach 24 Stunden“.</li>
 <li>„Sofort“ heißt: gleich beim Veröffentlichen. „Nach 24 Stunden“ heißt: einen Tag danach.</li>
@@ -281,7 +281,7 @@ class KN_Guide {
 <li><strong>Logo:</strong> Es wird klein und rund angezeigt. Lassen Sie rund um das Motiv etwas Rand, sonst werden Ecken abgeschnitten.</li>
 <li><strong>Kopfbild:</strong> Setzen Sie Wichtiges in die Mitte. Je nach Bildschirm werden oben und unten oder links und rechts ein Stück abgeschnitten.</li>
 <li><strong>Flyer:</strong> Er erscheint auf der Veranstaltungsseite neben der Beschreibung, genau wie Sie ihn hochladen und ohne Rahmen. Bei einem PDF steht die erste Seite in ihrem eigenen Format. Darunter liegt der Knopf „Flyer herunterladen“ mit der ganzen Datei. Zum Entfernen klicken Sie im Feld auf „Entfernen“ und speichern.</li>
-<li><strong>Rundmail:</strong> Das Bild der Veranstaltung, Stelle oder Nachricht steht auch in der Mail. WebP-Bilder wandelt konstanth dafür selbst um.</li>
+<li><strong>Rundmail:</strong> Das Bild der Veranstaltung, Stelle oder Nachricht steht auch in der Mail. WebP-Bilder wandelt KonstAnth dafür selbst um.</li>
 <li><strong>Rechte:</strong> Verwenden Sie nur eigene Bilder oder Bilder, die Sie verwenden dürfen.</li>
 </ul>
 </details>
@@ -313,7 +313,7 @@ class KN_Guide {
 <li><strong>Stand:</strong> Was eingegangen ist, tragen Sie unter „Bisher eingegangen“ von Hand nach. Der Balken zeigt, wie viel vom Ziel schon da ist.</li>
 <li><strong>Ende:</strong> Nach dem Tag bei „Läuft bis“ steht wieder der allgemeine Text. Ohne Datum läuft der Aufruf, bis Sie das Häkchen entfernen.</li>
 <li><strong>Allgemeiner Text:</strong> Er steht da, wenn kein Aufruf läuft. Sie können ihn ändern.</li>
-<li>Über Konstanth selbst läuft keine Zahlung. Ein Link zu PayPal oder betterplace wird zum Knopf „Online spenden“.</li>
+<li>Über KonstAnth selbst läuft keine Zahlung. Ein Link zu PayPal oder betterplace wird zum Knopf „Online spenden“.</li>
 </ul>
 </details>
 </section>
@@ -339,22 +339,22 @@ class KN_Guide {
 <h2>Bausteine auf der Website</h2>
 <p>Die Inhalte erscheinen über Bausteine, die Sie in Ihre Seiten setzen. Kopf, Menü, Fuß und Schrift bleiben beim Theme.</p>
 <ol class="kn-guide-steps">
-<li>Öffnen Sie eine Seite, klicken Sie auf <strong>+</strong> und suchen Sie nach „konstanth“.</li>
-<li>Wählen Sie den Baustein, zum Beispiel „konstanth: Veranstaltungen“ für die Veranstaltungsseite oder „konstanth: Aktuelle Veranstaltungen“ für die Startseite.</li>
+<li>Öffnen Sie eine Seite, klicken Sie auf <strong>+</strong> und suchen Sie nach „KonstAnth“.</li>
+<li>Wählen Sie den Baustein, zum Beispiel „KonstAnth: Veranstaltungen“ für die Veranstaltungsseite oder „KonstAnth: Aktuelle Veranstaltungen“ für die Startseite.</li>
 <li>Stellen Sie rechts in der Seitenleiste Einrichtung, Anzahl, Anordnung und Überschrift ein.</li>
 <li>Speichern Sie die Seite.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
 <p>Kurzzeilen (Shortcodes) zum Kopieren und alle Einstellungen stehen unter <a href="<?php echo $page( 'konstanth' ); ?>">Übersicht und Shortcodes</a>.</p>
-<p class="kn-guide-tip">Der Knopf „Alle Veranstaltungen“ auf der Startseite und unten auf jeder Veranstaltungsseite führt automatisch zur ersten veröffentlichten Seite mit dem Baustein „konstanth: Veranstaltungen“. Wie die Seite heißt, spielt keine Rolle.</p>
-<p>Den Spendenaufruf des Netzwerks zeigt der Baustein „konstanth: Fördern“ von selbst über den Einrichtungen. Für die Startseite gibt es den Baustein „konstanth: Spendenaufruf des Netzwerks“. Sein Knopf führt zur Seite mit „konstanth: Fördern“.</p>
+<p class="kn-guide-tip">Der Knopf „Alle Veranstaltungen“ auf der Startseite und unten auf jeder Veranstaltungsseite führt automatisch zur ersten veröffentlichten Seite mit dem Baustein „KonstAnth: Veranstaltungen“. Wie die Seite heißt, spielt keine Rolle.</p>
+<p>Den Spendenaufruf des Netzwerks zeigt der Baustein „KonstAnth: Fördern“ von selbst über den Einrichtungen. Für die Startseite gibt es den Baustein „KonstAnth: Spendenaufruf des Netzwerks“. Sein Knopf führt zur Seite mit „KonstAnth: Fördern“.</p>
 </details>
 </section>
 
 <section class="kn-guide-section" id="kn-darstellung">
 <h2>Darstellung und Standard-Kopfbild</h2>
 <ol class="kn-guide-steps">
-<li>Öffnen Sie <a href="<?php echo $page( 'kn-display' ); ?>">konstanth → Darstellung</a>.</li>
+<li>Öffnen Sie <a href="<?php echo $page( 'kn-display' ); ?>">KonstAnth → Darstellung</a>.</li>
 <li>Wählen Sie ein breites Bild, 3:1, am besten 2400 × 800 Pixel. Es steht oben auf jeder Veranstaltungsseite ohne eigenes Kopfbild.</li>
 <li>Speichern Sie.</li>
 </ol>
@@ -367,7 +367,7 @@ class KN_Guide {
 <h2>Kategorien und Farben</h2>
 <p>Unter <a href="<?php echo $page( 'kn-categories' ); ?>">Kategorien &amp; Farben</a> pflegen Sie die Themen der Veranstaltungen und die Einrichtungsarten.</p>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
-<p>Sie können Kategorien hinzufügen, umbenennen, sortieren und einfärben. Die Schriftfarbe berechnet konstanth selbst, damit der Kontrast stimmt. Beim Löschen nennt konstanth vorher, wie viele Einträge und Abos betroffen sind.</p>
+<p>Sie können Kategorien hinzufügen, umbenennen, sortieren und einfärben. Die Schriftfarbe berechnet KonstAnth selbst, damit der Kontrast stimmt. Beim Löschen nennt KonstAnth vorher, wie viele Einträge und Abos betroffen sind.</p>
 </details>
 </section>
 
@@ -376,8 +376,8 @@ class KN_Guide {
 <ol class="kn-guide-steps">
 <li>Legen Sie unter <a href="<?php echo esc_url( admin_url( 'edit.php?post_type=kn_institution' ) ); ?>">Institutionen</a> die Einrichtung an und veröffentlichen Sie sie.</li>
 <li>Legen Sie unter <a href="<?php echo esc_url( admin_url( 'user-new.php' ) ); ?>">Benutzer → Neu hinzufügen</a> ein Konto an und wählen Sie die Rolle <strong>Institution</strong>.</li>
-<li>Ordnen Sie im Abschnitt „konstanth · Institutionszugang“ die Einrichtung zu. Mehrere Konten pro Einrichtung sind möglich.</li>
-<li>Für das Netzwerk selbst legen Sie eine Einrichtung „Netzwerk Konstanth“ an und ein Konto mit der Rolle <strong>Netzwerk</strong>.</li>
+<li>Ordnen Sie im Abschnitt „KonstAnth · Institutionszugang“ die Einrichtung zu. Mehrere Konten pro Einrichtung sind möglich.</li>
+<li>Für das Netzwerk selbst legen Sie eine Einrichtung „Netzwerk KonstAnth“ an und ein Konto mit der Rolle <strong>Netzwerk</strong>.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
 <p>Das Konto mit der Rolle Netzwerk kann alles, was eine Einrichtung kann. Dazu trägt es Netzwerktreffen ein und pflegt den Spendenaufruf. Konten, Einrichtungen und Einstellungen verwaltet es nicht.</p>
@@ -387,18 +387,18 @@ class KN_Guide {
 
 <section class="kn-guide-section" id="kn-versand">
 <h2>Brevo und Rundmails</h2>
-<p>konstanth verschickt Rundmails und Bestätigungsmails über Ihr Brevo-Konto. Alles Nötige tragen Sie unter <a href="<?php echo $page( 'kn-settings' ); ?>">Brevo &amp; Versand</a> ein; dort steht jeder Schritt ausführlich.</p>
+<p>KonstAnth verschickt Rundmails und Bestätigungsmails über Ihr Brevo-Konto. Alles Nötige tragen Sie unter <a href="<?php echo $page( 'kn-settings' ); ?>">Brevo &amp; Versand</a> ein; dort steht jeder Schritt ausführlich.</p>
 <ol class="kn-guide-steps">
-<li>Legen Sie bei Brevo ein Konto an, am besten nur für konstanth.</li>
+<li>Legen Sie bei Brevo ein Konto an, am besten nur für KonstAnth.</li>
 <li>Bestätigen Sie bei Brevo die Absenderadresse, besser noch die ganze Domain.</li>
-<li>Erzeugen Sie bei Brevo einen API-Schlüssel und einen Ordner, zum Beispiel „konstanth“.</li>
+<li>Erzeugen Sie bei Brevo einen API-Schlüssel und einen Ordner, zum Beispiel „KonstAnth“.</li>
 <li>Tragen Sie unter „Brevo &amp; Versand“ API-Schlüssel, Absenderadresse, Absendername, Ordner-ID und Postanschrift ein und speichern Sie.</li>
 <li>Klicken Sie auf „Verbindung prüfen“. Der Kasten „Stand“ zeigt, was noch fehlt.</li>
-<li>Legen Sie eine Seite „Rundmail“ mit dem Baustein „konstanth: Rundmail-Anmeldung“ an.</li>
+<li>Legen Sie eine Seite „Rundmail“ mit dem Baustein „KonstAnth: Rundmail-Anmeldung“ an.</li>
 <li>Schalten Sie live: „Newsletter grundsätzlich aktivieren“ an, „Testmodus“ aus, speichern. Testen Sie dann mit einer eigenen Adresse.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
-<p class="kn-guide-tip">In Brevo brauchen Sie keine Formulare, Listen oder Kategorien. Leser melden sich auf Ihrer Website an und wählen dort Themen und Einrichtungen. konstanth legt die passenden Listen bei Brevo selbst an.</p>
+<p class="kn-guide-tip">In Brevo brauchen Sie keine Formulare, Listen oder Kategorien. Leser melden sich auf Ihrer Website an und wählen dort Themen und Einrichtungen. KonstAnth legt die passenden Listen bei Brevo selbst an.</p>
 <ul class="kn-guide-list">
 <li><strong>Freigabe:</strong> Ist unter „Brevo &amp; Versand“ der Punkt „Rundmails von Einrichtungen brauchen meine Freigabe“ an, warten diese Rundmails unter <a href="<?php echo $page( 'kn-mail' ); ?>">Rundmails</a> auf Ihr „Freigeben“ oder „Abbrechen“.</li>
 <li><strong>Testbetrieb:</strong> Nach der Installation geht keine Mail hinaus. Schalten Sie den Livebetrieb erst ein, wenn Brevo, Absenderadresse und Rechtliches fertig sind. Offene Aufträge aus dem Testbetrieb werden dabei nicht verschickt.</li>

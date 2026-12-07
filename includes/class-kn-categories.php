@@ -104,7 +104,7 @@ final class KN_Categories {
         $message = get_transient('kn_categories_notice_' . get_current_user_id());
         echo '<div class="wrap kn-admin kn-categories"><h1>Kategorien & Farben</h1>';
         if ($message) { echo '<div class="notice notice-info"><p>' . esc_html($message) . '</p></div>'; delete_transient('kn_categories_notice_' . get_current_user_id()); }
-        echo '<p class="kn-admin-intro">Themen ordnen Veranstaltungen (höchstens drei pro Veranstaltung) und lassen sich als Rundmail abonnieren. Einrichtungsarten beschreiben die Einrichtungen. Die Farbe erscheint in Filtern, Karten, Kalender, Anmeldeformular und Rundmail. Die Schriftfarbe berechnet konstanth automatisch so, dass sie gut lesbar bleibt (mindestens 4,5:1).</p>';
+        echo '<p class="kn-admin-intro">Themen ordnen Veranstaltungen (höchstens drei pro Veranstaltung) und lassen sich als Rundmail abonnieren. Einrichtungsarten beschreiben die Einrichtungen. Die Farbe erscheint in Filtern, Karten, Kalender, Anmeldeformular und Rundmail. Die Schriftfarbe berechnet KonstAnth automatisch so, dass sie gut lesbar bleibt (mindestens 4,5:1).</p>';
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" id="kn-categories-form"><input type="hidden" name="action" value="kn_categories">';
         wp_nonce_field('kn_categories');
         foreach (self::TAXONOMIES as $taxonomy => $label) {

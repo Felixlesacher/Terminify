@@ -1,10 +1,10 @@
-=== konstanth – Einrichtungen, Veranstaltungen & Rundmails ===
+=== KonstAnth – Einrichtungen, Veranstaltungen & Rundmails ===
 Contributors: konstanth
 Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,11 +12,11 @@ Events, jobs, institutions and news as blocks and shortcodes, with institution-s
 
 == Description ==
 
-konstanth supports the collaboration of anthroposophic institutions on an existing WordPress website. It provides content components that you place on pages you design yourself. It does not replace your theme: header, navigation, footer and fonts stay with the theme. The administration interface and public texts are in German.
+KonstAnth supports the collaboration of anthroposophic institutions on an existing WordPress website. It provides content components that you place on pages you design yourself. It does not replace your theme: header, navigation, footer and fonts stay with the theme. The administration interface and public texts are in German.
 
 **Components as blocks and shortcodes**
 
-* Gutenberg blocks in the block category "konstanth", each with a live preview in the editor and settings in the sidebar: Events (with filters, list and month calendar), Upcoming events (the next events side by side for the home page, with a button to all events), Jobs, Institutions, News, Donations and Newsletter signup.
+* Gutenberg blocks in the block category "KonstAnth", each with a live preview in the editor and settings in the sidebar: Events (with filters, list and month calendar), Upcoming events (the next events side by side for the home page, with a button to all events), Jobs, Institutions, News, Donations and Newsletter signup.
 * Settings: institution (all or one), items per page (1-100), layout (list or grid) and an optional heading.
 * Shortcodes keep working: [konstanth_events], [konstanth_aktuelle_veranstaltungen], [konstanth_jobs], [konstanth_institutions], [konstanth_news], [konstanth_donations], [konstanth_spendenaufruf] and [konstanth_newsletter], plus German aliases for events, jobs, institutions and donations. The earlier name [konstanth_termine] still works.
 
@@ -60,9 +60,9 @@ konstanth supports the collaboration of anthroposophic institutions on an existi
 
 1. Upload the plugin ZIP via Plugins > Add New > Upload Plugin and activate it. From version 1.2.0 on, updates appear under Plugins; before that, upload the new ZIP and choose "Replace current with uploaded".
 2. Under Settings > General, choose a city time zone (for example Berlin or Zurich). Under Settings > Permalinks, "Post name" is recommended. Set the site language to German (Settings > General) so that month and weekday names appear in German.
-3. Edit a page and add a block from the category "konstanth" (or use a shortcode).
-4. Open the menu "konstanth" for the overview, categories and colours, and the sending settings (administrators only).
-5. Optional: enter your Brevo details under konstanth > Versand-Einstellungen (sending settings), then switch on newsletters and switch off test mode.
+3. Edit a page and add a block from the category "KonstAnth" (or use a shortcode).
+4. Open the menu "KonstAnth" for the overview, categories and colours, and the sending settings (administrators only).
+5. Optional: enter your Brevo details under KonstAnth > Brevo & Versand (sending settings), then switch on newsletters and switch off test mode.
 
 == External services ==
 
@@ -101,7 +101,7 @@ The plugin's own code is licensed GPLv2 or later. The Apache License 2.0 is comp
 == Data retention ==
 
 * Deactivating the plugin keeps all data and stops sending.
-* Uninstalling (deleting) the plugin keeps all data, unless the administrator has enabled "Remove all konstanth data on uninstall" in the sending settings (German label: "Beim Löschen des Plugins alle konstanth-Daten entfernen"). In that case events, jobs, news, institutions, network meetings, categories, subscriptions, settings (including the donation appeal of the network) and the roles "Institution" and "Netzwerk" are removed. Images in the media library, user accounts and data stored at Brevo are not removed.
+* Uninstalling (deleting) the plugin keeps all data, unless the administrator has enabled "Remove all KonstAnth data on uninstall" in the sending settings (German label: "Beim Löschen des Plugins alle KonstAnth-Daten entfernen"). In that case events, jobs, news, institutions, network meetings, categories, subscriptions, settings (including the donation appeal of the network) and the roles "Institution" and "Netzwerk" are removed. Images in the media library, user accounts and data stored at Brevo are not removed.
 * Subscriptions are included in the WordPress privacy tools "Export Personal Data" and "Erase Personal Data". Data held by Brevo must be checked in the Brevo account separately.
 
 == Frequently Asked Questions ==
@@ -119,6 +119,11 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.6.1 =
+* Changed: the name is written "KonstAnth" everywhere it is visible: menu, headings, notices, block names, help, mails (header, sender "… über KonstAnth", subjects, footer, invitations) and the donation box ("Das Netzwerk KonstAnth unterstützen"). Technical names (plugin folder, shortcodes, block IDs, admin page address, settings) stay the same.
+* Changed: Brevo lists and campaigns are named "KonstAnth …"; the calendar file is called "KonstAnth-Veranstaltung-….ics". A saved sender name "Konstanth" becomes "KonstAnth" with the update, a name of your own stays.
+* Fixed: with Yoast SEO, Yoast's sitemap leaves out what the WordPress sitemap leaves out: events that are over or have no end, and events, jobs and news of institutions that are not public (Yoast reads the database directly, past the visibility rules of the plugin).
 
 = 1.6.0 =
 * New: role "Netzwerk" for the account of the network. It can do everything an institution can (events, jobs, news, mails) and in addition enter network meetings and keep the donation appeal of the network. It does not manage accounts, institutions or settings.

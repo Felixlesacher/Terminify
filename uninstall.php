@@ -1,7 +1,7 @@
 <?php
 /**
  * Runs only when the plugin is deleted in WordPress. Data is kept unless an administrator
- * explicitly enabled „Beim Löschen alle Daten entfernen“ under konstanth → Versand-Einstellungen.
+ * explicitly enabled „Beim Löschen alle Daten entfernen“ under KonstAnth → Brevo & Versand.
  */
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 // The update bookkeeping of the bundled Plugin Update Checker is no content and always goes.

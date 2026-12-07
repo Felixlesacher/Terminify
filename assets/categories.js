@@ -1,4 +1,4 @@
-/* konstanth – Kategorien & Farben: Farbwähler, Live-Vorschau mit Kontrastwert, Rückfrage vor dem Löschen. */
+/* KonstAnth – Kategorien & Farben: Farbwähler, Live-Vorschau mit Kontrastwert, Rückfrage vor dem Löschen. */
 (function ($) {
   'use strict';
   function rgb(hex) { hex = hex.replace('#', ''); if (hex.length === 3) { hex = hex.replace(/(.)/g, '$1$1'); } return [0, 2, 4].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); }
