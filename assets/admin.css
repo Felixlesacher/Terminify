@@ -347,3 +347,6 @@ body:has(.kn-guide) .kn-guide-more{border-top:0;padding-top:0}
 /* :where hält das Gewicht so niedrig wie bei WordPress (a:focus); eigene Fokus-Stile des Plugins gewinnen weiter. */
 :where(body.kn-simple,body.kn-screen) a:focus{box-shadow:0 0 0 2px var(--kn-focus)}
 :is(body.kn-simple,body.kn-screen) .notice-success{border-left-color:var(--kn-success-ink)}
+/* 1.7.0: contact persons of an institution: the name across the row, phone and e-mail below, one column on narrow screens. */
+.kn-contacts-field{border:0;margin:18px 0 0;padding:0}.kn-contacts-field legend{font-weight:600;font-size:14px;padding:0;margin-bottom:4px}.kn-contacts-field>.description{display:block;margin-bottom:8px}.kn-contact-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;border-top:1px solid var(--kn-line,#e4dccd);padding-top:6px;margin-top:6px}.kn-contact-row:first-of-type{border-top:0;padding-top:0}.kn-contact-row .kn-field{margin:6px 0}.kn-contact-row .kn-field:first-child{grid-column:1/-1}.kn-contact-row input{width:100%}@media (max-width:600px){.kn-contact-row{grid-template-columns:minmax(0,1fr)}}
+[data-kn-contact-add][hidden]{display:none}

@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,6 +119,10 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.7.0 =
+* New: contact persons for institutions ("Ansprechpersonen"): name, phone and e-mail per person, up to 12, with "Weitere Person hinzufügen" in the form and a live preview. The page of the institution lists them under "Kontakt". Empty rows are dropped on saving.
+* Changed: phone numbers become separate call links when several are separated by "/" or ";", and "(0)" after the country code is left out of the dialled number.
 
 = 1.6.1 =
 * Changed: the name is written "KonstAnth" everywhere it is visible: menu, headings, notices, block names, help, mails (header, sender "… über KonstAnth", subjects, footer, invitations) and the donation box ("Das Netzwerk KonstAnth unterstützen"). Technical names (plugin folder, shortcodes, block IDs, admin page address, settings) stay the same.

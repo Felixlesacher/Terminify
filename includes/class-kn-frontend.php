@@ -671,12 +671,36 @@ class KN_Frontend {
 
     private function contact($post) {
         $id = $post->ID; $email = get_post_meta($id, '_kn_email', true); $phone = get_post_meta($id, '_kn_phone', true); $address = $post->post_type === 'kn_institution' ? implode("\n", KN_Core::address_lines($id)) : ''; $website = $this->http_url(get_post_meta($id, '_kn_website', true));
-        if (!$email && !$phone && !$address && !$website) { return ''; }
+        $contacts = $post->post_type === 'kn_institution' ? KN_Core::contacts($id) : array();
+        if (!$email && !$phone && !$address && !$website && !$contacts) { return ''; }
         $html = '<div class="kn-detail-box"><h2>Kontakt</h2><dl class="kn-facts">' . $this->fact('Adresse', $address);
         if ($email && is_email($email)) { $html .= '<div><dt>E-Mail</dt><dd><a href="' . esc_attr('mailto:' . sanitize_email($email)) . '">' . esc_html($email) . '</a></dd></div>'; }
-        if ($phone) { $html .= '<div><dt>Telefon</dt><dd><a href="' . esc_attr('tel:' . preg_replace('/[^0-9+]/', '', $phone)) . '">' . esc_html($phone) . '</a></dd></div>'; }
+        if ($phone) { $html .= '<div><dt>Telefon</dt><dd>' . self::phone_links($phone) . '</dd></div>'; }
         if ($website) { $html .= '<div><dt>Website</dt><dd><a href="' . esc_url($website) . '" rel="external noopener">Website besuchen ↗</a></dd></div>'; }
-        return $html . '</dl></div>';
+        $html .= '</dl>';
+        if ($contacts) {
+            $html .= '<h3>Ansprechpersonen</h3><ul class="kn-contacts">';
+            foreach ($contacts as $person) {
+                $parts = array();
+                if ($person['name'] !== '') { $parts[] = '<strong>' . esc_html($person['name']) . '</strong>'; }
+                if ($person['phone'] !== '') { $parts[] = '<span>' . self::phone_links($person['phone']) . '</span>'; }
+                if ($person['email'] !== '' && is_email($person['email'])) { $parts[] = '<span><a href="' . esc_attr('mailto:' . $person['email']) . '">' . esc_html($person['email']) . '</a></span>'; }
+                $html .= '<li>' . implode('', $parts) . '</li>';
+            }
+            $html .= '</ul>';
+        }
+        return $html . '</div>';
+    }
+
+    /** Phone text as links; several numbers separated by " / " (with spaces) or ";" become several links, "07531/32291" stays one number. "00" counts as "+", "(0)" after the country code is not dialled. */
+    public static function phone_links($text) {
+        $links = array();
+        foreach (preg_split('#\s+/\s+|\s*;\s*#', (string) $text) as $number) {
+            $number = trim($number); if ($number === '') { continue; }
+            $dial = preg_replace('/[^0-9+]/', '', preg_replace('/^(\+[\s-]*\d{1,3})[\s-]*\(0\)/', '$1', preg_replace('/^00/', '+', $number)));
+            $links[] = strlen(ltrim($dial, '+')) >= 3 ? '<a href="' . esc_attr('tel:' . $dial) . '">' . esc_html($number) . '</a>' : esc_html($number);
+        }
+        return implode(' / ', $links);
     }
 
     public static function ics_content($post) {

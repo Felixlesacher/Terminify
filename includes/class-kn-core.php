@@ -16,6 +16,8 @@ final class KN_Core {
     const FIELDS = array( 'location', 'public_info', 'internal_info', 'workload', 'deadline', 'application', 'email', 'phone', 'address', 'zip', 'city', 'region', 'country', 'website', 'donation', 'donation_url', 'mail_mode', 'source', 'registration_url', 'cancelled', 'price_mode', 'price', 'offers' );
     /** Addresses of events and institutions lie in Germany, Switzerland or Austria; the region comes from the list of its country. */
     const COUNTRIES = array( 'DE' => 'Deutschland', 'CH' => 'Schweiz', 'AT' => 'Österreich' );
+    /** An institution names up to this many contact persons (name, phone, e-mail) on its page. */
+    const MAX_CONTACTS = 12;
     const REGIONS = array(
         'DE' => array( 'Baden-Württemberg', 'Bayern', 'Berlin', 'Brandenburg', 'Bremen', 'Hamburg', 'Hessen', 'Mecklenburg-Vorpommern', 'Niedersachsen', 'Nordrhein-Westfalen', 'Rheinland-Pfalz', 'Saarland', 'Sachsen', 'Sachsen-Anhalt', 'Schleswig-Holstein', 'Thüringen' ),
         'CH' => array( 'Aargau', 'Appenzell Ausserrhoden', 'Appenzell Innerrhoden', 'Basel-Landschaft', 'Basel-Stadt', 'Bern', 'Freiburg', 'Genf', 'Glarus', 'Graubünden', 'Jura', 'Luzern', 'Neuenburg', 'Nidwalden', 'Obwalden', 'Schaffhausen', 'Schwyz', 'Solothurn', 'St. Gallen', 'Tessin', 'Thurgau', 'Uri', 'Waadt', 'Wallis', 'Zug', 'Zürich' ),
@@ -399,6 +401,13 @@ final class KN_Core {
                 if ( isset( $limits[ $key ] ) ) $value = mb_substr( $value, 0, $limits[ $key ] );
                 update_post_meta( $id, '_kn_' . $key, $value );
             }
+            // Contact persons of an institution: only when the form sent the block, so other saves keep them; empty rows fall away.
+            if ( 'kn_institution' === $post->post_type && isset( $_POST['kn_contacts_sent'] ) ) {
+                $sent = isset( $_POST['kn_contacts'] ) && is_array( $_POST['kn_contacts'] ) ? wp_unslash( $_POST['kn_contacts'] ) : array();
+                $rows = array();
+                foreach ( $sent as $row ) { $row = is_array( $row ) ? self::contact_row( $row ) : null; if ( $row ) $rows[] = $row; if ( count( $rows ) >= self::MAX_CONTACTS ) break; }
+                if ( $rows ) update_post_meta( $id, '_kn_contacts', $rows ); else delete_post_meta( $id, '_kn_contacts' );
+            }
             // Country and region come from fixed lists: a region of another country is dropped, a region alone names its country.
             if ( in_array( $post->post_type, array( 'kn_event', 'kn_institution' ), true ) && ( array_key_exists( 'country', $fields ) || array_key_exists( 'region', $fields ) ) ) {
                 $country = isset( $fields['country'] ) && is_scalar( $fields['country'] ) && isset( self::COUNTRIES[ $fields['country'] ] ) ? $fields['country'] : '';
@@ -638,6 +647,39 @@ final class KN_Core {
         foreach ( self::REGIONS as $code => $names ) echo '<optgroup label="' . esc_attr( self::COUNTRIES[ $code ] ) . '" data-kn-for="' . esc_attr( $code ) . '">' . implode( '', array_map( function ( $name ) use ( $region ) { return '<option value="' . esc_attr( $name ) . '" ' . selected( $region, $name, false ) . '>' . esc_html( $name ) . '</option>'; }, $names ) ) . '</optgroup>';
         echo '</select></p></div>';
     }
+    /** One contact person as plain text: name, phone (several numbers separated by "/") and e-mail; null when all three are empty. */
+    public static function contact_row( $row ) {
+        $clean = array(
+            'name' => mb_substr( sanitize_text_field( is_scalar( $row['name'] ?? '' ) ? (string) ( $row['name'] ?? '' ) : '' ), 0, 80 ),
+            'phone' => mb_substr( sanitize_text_field( is_scalar( $row['phone'] ?? '' ) ? (string) ( $row['phone'] ?? '' ) : '' ), 0, 80 ),
+            'email' => sanitize_email( is_scalar( $row['email'] ?? '' ) ? (string) ( $row['email'] ?? '' ) : '' ),
+        );
+        return '' === $clean['name'] . $clean['phone'] . $clean['email'] ? null : $clean;
+    }
+    /** The contact persons of an institution, cleaned again on reading. */
+    public static function contacts( $id ) {
+        $rows = get_post_meta( (int) $id, '_kn_contacts', true );
+        $clean = array();
+        foreach ( is_array( $rows ) ? $rows : array() as $row ) { $row = is_array( $row ) ? self::contact_row( $row ) : null; if ( $row ) $clean[] = $row; }
+        return array_slice( $clean, 0, self::MAX_CONTACTS );
+    }
+    /** Form block "Ansprechpersonen": one row per person and an empty one; the script adds more rows. */
+    private static function contacts_field( $post ) {
+        $rows = self::contacts( $post->ID );
+        if ( count( $rows ) < self::MAX_CONTACTS ) $rows[] = array( 'name' => '', 'phone' => '', 'email' => '' );
+        echo '<fieldset class="kn-contacts-field" data-kn-contacts data-kn-max="' . (int) self::MAX_CONTACTS . '" aria-describedby="kn-contacts-hint"><legend>Ansprechpersonen (freiwillig)</legend>';
+        echo '<span class="description" id="kn-contacts-hint">Zum Beispiel wer die Einrichtung leitet oder Fragen beantwortet. Zwei Nummern einer Person trennen Sie mit „/“. Die Personen stehen auf der Seite Ihrer Einrichtung unter „Kontakt“.</span>';
+        echo '<input type="hidden" name="kn_contacts_sent" value="1">';
+        foreach ( array_values( $rows ) as $i => $row ) {
+            echo '<div class="kn-contact-row" data-kn-contact-row role="group" aria-label="Person ' . (int) ( $i + 1 ) . '">';
+            foreach ( array( 'name' => array( 'Name', 'text', 80 ), 'phone' => array( 'Telefon', 'tel', 80 ), 'email' => array( 'E-Mail', 'email', 100 ) ) as $key => $field ) {
+                $fid = 'kn-contact-' . $i . '-' . $key;
+                echo '<p class="kn-field"><label for="' . esc_attr( $fid ) . '">' . esc_html( $field[0] ) . '</label><input type="' . esc_attr( $field[1] ) . '" id="' . esc_attr( $fid ) . '" name="kn_contacts[' . (int) $i . '][' . esc_attr( $key ) . ']" value="' . esc_attr( $row[ $key ] ) . '" maxlength="' . (int) $field[2] . '"></p>';
+            }
+            echo '</div>';
+        }
+        echo '<p><button type="button" class="button" data-kn-contact-add' . ( count( $rows ) >= self::MAX_CONTACTS ? ' hidden' : '' ) . '>Weitere Person hinzufügen</button></p></fieldset>';
+    }
     private static function input( $post, $key, $label, $type = 'text', $hint = '' ) {
         $value = get_post_meta( $post->ID, '_kn_' . $key, true );
         if ( in_array( $key, array( 'start', 'end' ), true ) && $value ) $value = wp_date( 'Y-m-d\TH:i', (int) $value );
@@ -797,7 +839,7 @@ final class KN_Core {
             echo '<div class="kn-pv-foot"><span>Alle Veranstaltungen</span></div>';
         } elseif ( 'kn_institution' === $post->post_type ) {
             echo '<div class="kn-pv-org"><img class="kn-pv-logo" alt="" data-kn-pv="image"><div><p class="kn-pv-title" data-kn-pv="title"></p><p class="kn-pv-meta" data-kn-pv-join="zip city"></p></div></div>';
-            echo '<div class="kn-pv-text"><p data-kn-pv="text"></p><div class="kn-pv-box" data-kn-pv-row="offers"><strong>Was wir anbieten</strong><ul class="kn-pv-list" data-kn-pv-list="offers"></ul></div><dl class="kn-pv-facts"><div data-kn-pv-row="address"><dt>Adresse</dt><dd data-kn-pv-join="address|zip city|region,country" data-kn-lines></dd></div><div data-kn-pv-row="email"><dt>E-Mail</dt><dd data-kn-pv-field="email"></dd></div><div data-kn-pv-row="phone"><dt>Telefon</dt><dd data-kn-pv-field="phone"></dd></div><div data-kn-pv-row="website"><dt>Website</dt><dd data-kn-pv-field="website"></dd></div></dl>';
+            echo '<div class="kn-pv-text"><p data-kn-pv="text"></p><div class="kn-pv-box" data-kn-pv-row="offers"><strong>Was wir anbieten</strong><ul class="kn-pv-list" data-kn-pv-list="offers"></ul></div><dl class="kn-pv-facts"><div data-kn-pv-row="address"><dt>Adresse</dt><dd data-kn-pv-join="address|zip city|region,country" data-kn-lines></dd></div><div data-kn-pv-row="email"><dt>E-Mail</dt><dd data-kn-pv-field="email"></dd></div><div data-kn-pv-row="phone"><dt>Telefon</dt><dd data-kn-pv-field="phone"></dd></div><div data-kn-pv-row="website"><dt>Website</dt><dd data-kn-pv-field="website"></dd></div></dl><div class="kn-pv-box" data-kn-pv-row="contacts"><strong>Ansprechpersonen</strong><ul class="kn-pv-list" data-kn-pv-contacts></ul></div>';
             echo '<div class="kn-pv-box" data-kn-pv-row="donation"><strong>Diese Einrichtung unterstützen</strong><p data-kn-pv-field="donation"></p></div></div>';
         } else {
             echo '<img class="kn-pv-wide" alt="" data-kn-pv="image"><div class="kn-pv-text">' . ( '' !== $org_name ? '<p class="kn-pv-meta">' . esc_html( $org_name ) . '</p>' : '' ) . '<p class="kn-pv-title" data-kn-pv="title"></p>';
@@ -853,6 +895,7 @@ final class KN_Core {
             echo '</fieldset>';
             self::input( $post, 'offers', 'Was wir anbieten (freiwillig)', 'textarea', 'Eine Zeile pro Angebot, zum Beispiel „Waldorfkindergarten für Kinder von 3 bis 6 Jahren“. Die Liste steht auf der Seite Ihrer Einrichtung.' );
             self::address_fields( $post ); echo '<div class="kn-field-grid">'; self::input( $post, 'email', 'Kontakt-E-Mail', 'email' ); self::input( $post, 'phone', 'Telefon', 'tel' ); echo '</div>';
+            self::contacts_field( $post );
             self::input( $post, 'website', 'Website', 'url' ); self::input( $post, 'donation', 'Eigene Förderinformationen / Spendenkonto', 'textarea' ); self::input( $post, 'donation_url', 'Förder- oder Spendenlink', 'url' );
             $source = get_post_meta( $post->ID, '_kn_source', true ); if ( $source ) echo '<p class="description">Testprofil aus öffentlichen Angaben: <a target="_blank" rel="noopener noreferrer" href="' . esc_url( $source ) . '">Originalquelle prüfen</a>. Keine medizinischen Leistungsversprechen oder Öffnungszeiten übernommen.</p>';
             echo '<p class="description">Das Bild oben ist Ihr Logo. Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</p>';

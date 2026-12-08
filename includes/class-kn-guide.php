@@ -215,6 +215,7 @@ class KN_Guide {
 <li><strong>Logo:</strong> quadratisch, 800 × 800 Pixel, am besten als PNG mit durchsichtigem Hintergrund. Es wird klein und rund gezeigt, lassen Sie also etwas Rand um das Motiv. Ohne Logo erscheinen die Anfangsbuchstaben in der Farbe Ihrer Kategorie.</li>
 <li><strong>Was wir anbieten:</strong> Eine Zeile pro Angebot, zum Beispiel „Waldorfkindergarten für Kinder von 3 bis 6 Jahren“. Die Liste steht auf der Seite Ihrer Einrichtung unter der Überschrift „Was wir anbieten“. Bleibt das Feld leer, erscheint auch die Überschrift nicht.</li>
 <li><strong>Adresse:</strong> Straße und Hausnummer, Postleitzahl, Ort, Land, Bundesland oder Kanton. Aus dieser Adresse kann der Assistent bei Veranstaltungen „Adresse unserer Einrichtung übernehmen“.</li>
+<li><strong>Ansprechpersonen:</strong> Pro Person Name, Telefon und E-Mail, jedes Feld ist freiwillig. Mit „Weitere Person hinzufügen“ kommt eine Zeile dazu, eine leere Zeile verschwindet beim Speichern. Zwei Nummern einer Person trennen Sie mit „/“. Die Personen stehen auf der Seite Ihrer Einrichtung unter „Kontakt“.</li>
 <li><strong>Förderung und Spenden:</strong> Unter „Eigene Förderinformationen / Spendenkonto“ schreiben Sie, wie man Sie unterstützen kann, etwa Spendenkonto und Verwendungszweck. Unter „Förder- oder Spendenlink“ steht die Adresse Ihrer Spendenseite. Beides erscheint in Ihrem Profil und im Bereich „Fördern“ der Website. Über KonstAnth selbst läuft keine Zahlung.</li>
 <li>Verwenden Sie nur Bilder und Texte, die Sie verwenden dürfen.</li>
 </ul>

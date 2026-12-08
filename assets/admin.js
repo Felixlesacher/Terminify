@@ -227,11 +227,39 @@
         if (pv('flyer')) pv('flyer').hidden = !value('#kn-flyer');
         // Only a web address becomes the button; any other text appears as plain text on the job page.
         if (pv('apply')) pv('apply').hidden = !/^https?:\/\/\S+$/i.test(value('[name="kn_fields[application]"]').trim());
+        // Contact persons of an institution: one line per filled row (name · phone · e-mail).
+        const people = preview.querySelector('[data-kn-pv-contacts]');
+        if (people) {
+          const box = document.querySelector('[data-kn-contacts]'), max = box ? Number(box.dataset.knMax) || 12 : 12;
+          const lines = [...document.querySelectorAll('[data-kn-contact-row]')].map(row => ['name', 'phone', 'email'].map(key => { const input = row.querySelector('[name$="[' + key + ']"]'); return input ? input.value.trim() : ''; }).filter(Boolean).join(' · ')).filter(Boolean).slice(0, max);
+          if (people.dataset.knShown !== lines.join('\n')) {
+            people.replaceChildren(...lines.map(line => { const item = document.createElement('li'); item.textContent = line; return item; }));
+            people.dataset.knShown = lines.join('\n');
+          }
+          (people.closest('[data-kn-pv-row]') || people).hidden = !lines.length;
+        }
       };
       update();
       window.setInterval(update, 1000);
     }
   }
+
+  // "Weitere Person hinzufügen": copies the last row with empty fields and the next number, up to the maximum.
+  document.querySelectorAll('[data-kn-contacts]').forEach(box => {
+    const add = box.querySelector('[data-kn-contact-add]'), max = Number(box.dataset.knMax) || 12;
+    if (!add) return;
+    add.addEventListener('click', () => {
+      const rows = box.querySelectorAll('[data-kn-contact-row]'), index = rows.length;
+      if (!index || index >= max) return;
+      const copy = rows[index - 1].cloneNode(true);
+      copy.querySelectorAll('input').forEach(input => { input.value = ''; input.name = input.name.replace(/\[\d+\]/, '[' + index + ']'); input.id = input.id.replace(/-\d+-/, '-' + index + '-'); });
+      copy.querySelectorAll('label').forEach(label => { label.htmlFor = label.htmlFor.replace(/-\d+-/, '-' + index + '-'); });
+      copy.setAttribute('aria-label', 'Person ' + (index + 1));
+      rows[index - 1].after(copy);
+      add.hidden = index + 1 >= max;
+      copy.querySelector('input').focus();
+    });
+  });
 
   // The assistant: one step after the other on the left, the preview stays on the right. Nothing that WordPress builds is moved
   // (the text editor would break); each step only shows its own parts. One form, saved at the end.

@@ -348,3 +348,8 @@ body.kn-event-has-banner .entry:not(.loop-entry) > .entry-content-wrap { padding
 .kn-portal .kn-donation-account dd { font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere; }
 @container kn (max-width: 26rem) { .kn-portal .kn-donation-account { gap: 0; grid-template-columns: 1fr; } .kn-portal .kn-donation-account dd { margin-block-end: .5rem; } }
 .kn-portal .kn-offers ul { display: grid; gap: .3rem; margin: 0; padding-inline-start: 1.2rem; }
+/* 1.7.0: contact persons below the contact facts of an institution. */
+.kn-portal .kn-detail-box > h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
+.kn-portal .kn-contacts { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.kn-portal .kn-contacts li { display: flex; flex-wrap: wrap; gap: .15rem 1rem; }
+.kn-portal .kn-contacts strong { flex-basis: 100%; }
