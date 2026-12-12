@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,7 +45,7 @@ KonstAnth supports the collaboration of anthroposophic institutions on an existi
 
 **Newsletter (optional, via Brevo)**
 
-* Readers subscribe by topic (events from all institutions) and/or to everything from chosen institutions, with double opt-in confirmed by a button.
+* Readers subscribe by topic (events from all institutions), to everything from chosen institutions, or to everything from all institutions ("Alles erhalten"), with double opt-in confirmed by a button.
 * Institutions send a newsletter by ticking a box on an event, job or news item. The public content and featured image are reused, no second text is needed.
 * Protection: administrators can require approval of institution newsletters, each institution may send at most one newsletter per calendar day, and an institution can be blocked.
 * After activation the plugin is in test mode: no emails are sent and there is no connection to Brevo.
@@ -72,7 +72,7 @@ What it is used for: sending confirmation and subscription-management emails, ke
 
 Endpoint: https://api.brevo.com/v3/
 
-Data sent to Brevo: email addresses, subscription scopes (institution and content type, or topic), sender details, and the public campaign content including the URL of the featured image. Internal notes are not sent.
+Data sent to Brevo: email addresses, subscription scopes (institution and content type, content type of all institutions, or topic), sender details, and the public campaign content including the URL of the featured image. Internal notes are not sent.
 
 * Brevo website: https://www.brevo.com/
 * Privacy policy: https://www.brevo.com/legal/privacypolicy/
@@ -119,6 +119,10 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.8.0 =
+* New: subscription "Alles erhalten" in the general subscription form: all events, jobs and news of all institutions, including institutions added later. It is stored as three subscriptions (one per content type) that can be ended one by one; other choices in the same request are dropped because they are covered. Every Rundmail also goes to the matching "Alle Einrichtungen" list in Brevo; an address on several lists of one campaign still gets the mail once.
+* Changed: confirmation and management links lead to a page of its own with the general subscription form instead of the front page, if there is one; the front page remains the fallback, and a page with the form of one institution is never chosen. The Rundmail footer names all institutions as a possible reason for the mail.
 
 = 1.7.0 =
 * New: contact persons for institutions ("Ansprechpersonen"): name, phone and e-mail per person, up to 12, with "Weitere Person hinzufügen" in the form and a live preview. The page of the institution lists them under "Kontakt". Empty rows are dropped on saving.

@@ -12,7 +12,7 @@
     { name: 'donations', title: 'KonstAnth: Fördern', icon: 'heart', description: 'Förder- und Spendenangaben der Einrichtungen, mit Suchleiste.', layout: 'grid', search: true },
     { name: 'upcoming', title: 'KonstAnth: Aktuelle Veranstaltungen', icon: 'calendar', description: 'Die nächsten Veranstaltungen nebeneinander, etwa für die Startseite, mit Knopf zu allen Veranstaltungen.', upcoming: true },
     { name: 'network-donation', title: 'KonstAnth: Spendenaufruf des Netzwerks', icon: 'heart', description: 'Zeigt den Spendenaufruf des Netzwerks mit Spendenziel. Läuft keiner, steht der allgemeine Text da. Der Knopf führt zur Seite „Fördern“.', networkDonation: true },
-    { name: 'newsletter', title: 'KonstAnth: Rundmail-Anmeldung', icon: 'email-alt', description: 'Anmeldung zu Themen und Einrichtungen mit Bestätigung per E-Mail.', newsletter: true }
+    { name: 'newsletter', title: 'KonstAnth: Rundmail-Anmeldung', icon: 'email-alt', description: 'Anmeldung zu Themen, Einrichtungen oder „Alles erhalten“, mit Bestätigung per E-Mail.', newsletter: true }
   ];
   var institutions = [{ label: 'Alle Einrichtungen', value: 0 }].concat((data.institutions || []).map(function (item) { return { label: item.title, value: item.id }; }));
 

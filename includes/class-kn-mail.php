@@ -6,6 +6,8 @@ class KN_Mail {
     const CRON = 'kn_mail_tick';
     // Shared hosts stop PHP after 30–60 seconds; the audience sync resumes in the next run instead.
     const TIME_BUDGET = 20;
+    // Brevo list IDs of the "everything" subscriptions (org 0 with a content type), keyed by content type.
+    const ALL_LISTS = 'kn_brevo_all_lists';
     private static $run_started = 0;
 
     public function __construct() {
@@ -29,6 +31,9 @@ class KN_Mail {
         add_filter('wp_privacy_personal_data_erasers', [__CLASS__, 'privacy_erasers']);
         add_action('init', [__CLASS__, 'ensure_schedule']);
         add_action('save_post_page', [__CLASS__, 'page_saved'], 10, 2);
+        // The front page only counts as a fallback, so choosing another front page can change the subscription page.
+        add_action('update_option_page_on_front', static function() { self::detect_page(); });
+        add_action('update_option_show_on_front', static function() { self::detect_page(); });
         add_action('admin_notices', [__CLASS__, 'admin_notices']);
     }
 
@@ -220,24 +225,31 @@ class KN_Mail {
         $wpdb->query($wpdb->prepare("UPDATE $t SET status='pending',updated_at=%d WHERE id=%d AND status='approval'", time(), (int)$id));
     }
 
-    /** Theme subscriptions use org 0 and the topic key "t{term_id}"; institution subscriptions use a content type. */
+    /**
+     * Theme subscriptions use org 0 and the topic key "t{term_id}"; institution subscriptions use a content type.
+     * Org 0 with a content type is "everything": that type from all institutions, including future ones.
+     */
     public static function topic_key($term_id) { return 't' . (int)$term_id; }
     public static function topic_term($topic) { return preg_match('/^t([1-9][0-9]*)$/D', (string)$topic, $m) ? (int)$m[1] : 0; }
+    public static function is_all($org, $topic) { return !(int)$org && isset(self::topics()[$topic]); }
     public static function topic_label($org, $topic) {
         if ($term_id = self::topic_term($topic)) { $term = get_term($term_id); return 'Thema „' . ($term && !is_wp_error($term) ? $term->name : 'entfernt') . '“ – Veranstaltungen aller Einrichtungen'; }
+        if (self::is_all($org, $topic)) { return 'Alle Einrichtungen – ' . self::topics()[$topic]; }
         $institution = get_post((int)$org);
         return ($institution ? $institution->post_title : 'Einrichtung') . ' – ' . (self::topics()[$topic] ?? $topic);
     }
     private static function valid_audience($org, $topic) {
-        if ($org) { return isset(self::topics()[$topic]); }
+        if ($org || self::is_all($org, $topic)) { return isset(self::topics()[$topic]); }
         $term = get_term(self::topic_term($topic));
         return $term && !is_wp_error($term) && $term->taxonomy === 'kn_topic';
     }
     private static function stored_list($org, $topic) {
+        if (self::is_all($org, $topic)) { $lists = (array)get_option(self::ALL_LISTS, []); return (int)($lists[$topic] ?? 0); }
         if ($org) { $lists = (array)get_post_meta($org, '_kn_brevo_lists', true); return (int)($lists[$topic] ?? 0); }
         return (int)get_term_meta(self::topic_term($topic), 'kn_brevo_list', true);
     }
     private static function store_list($org, $topic, $list) {
+        if (self::is_all($org, $topic)) { $lists = (array)get_option(self::ALL_LISTS, []); $lists[$topic] = (int)$list; return update_option(self::ALL_LISTS, $lists, false); }
         if (!$org) { return update_term_meta(self::topic_term($topic), 'kn_brevo_list', (int)$list); }
         $lists = (array)get_post_meta($org, '_kn_brevo_lists', true); $lists[$topic] = (int)$list;
         return self::write_meta($org, '_kn_brevo_lists', $lists);
@@ -269,7 +281,8 @@ class KN_Mail {
         if (get_option($lock)) { return new WP_Error('kn_list_provisioning', 'Listenanlage muss in Brevo geprüft werden.'); }
         if (!add_option($lock, time(), '', false)) { return new WP_Error('kn_list_provisioning', 'Listenanlage läuft bereits.'); }
         $s = self::settings();
-        $r = self::api('POST', 'contacts/lists', ['name'=>$org ? 'KonstAnth ' . (int)$org . ' ' . $topic : 'KonstAnth Thema ' . self::topic_term($topic), 'folderId'=>(int)$s['folder_id']]);
+        $name = $org ? 'KonstAnth ' . (int)$org . ' ' . $topic : (self::is_all($org, $topic) ? 'KonstAnth Alle ' . $topic : 'KonstAnth Thema ' . self::topic_term($topic));
+        $r = self::api('POST', 'contacts/lists', ['name'=>$name, 'folderId'=>(int)$s['folder_id']]);
         if (is_wp_error($r)) {
             if (empty($r->get_error_data()['ambiguous'])) { delete_option($lock); }
             return $r;
@@ -366,8 +379,8 @@ class KN_Mail {
                 $wpdb->update($t, ['status'=>'pending', 'error_code'=>'daily_limit', 'due_at'=>(new DateTimeImmutable('tomorrow 08:00', wp_timezone()))->getTimestamp(), 'updated_at'=>time()], ['id'=>(int)$job->id], ['%s','%s','%d','%d'], ['%d']);
                 continue;
             }
-            // The institution's own list plus one list per theme of an event; Brevo delivers each address once.
-            $audiences = [[(int)$job->org_id, $job->topic]];
+            // The institution's own list, the "everything" list of this content type and one list per theme of an event; Brevo delivers each address once.
+            $audiences = [[(int)$job->org_id, $job->topic], [0, $job->topic]];
             if ($job->topic === 'kn_event') { foreach (self::event_topics($job->post_id) as $term_id) { $audiences[] = [0, self::topic_key($term_id)]; } }
             $list_ids = []; $paused = false; $failed = '';
             foreach ($audiences as $audience_key) {
@@ -465,7 +478,7 @@ class KN_Mail {
         $html .= $row('<div style="' . $font . ';font-size:16px;line-height:1.65;color:' . $ink . '">' . $content . ($public ? wp_kses_post(wpautop($public)) : '') . '</div>', 'padding:14px 32px 0 32px');
         $html .= $row('<table role="presentation" cellspacing="0" cellpadding="0"><tr>' . $button(get_permalink($id), $cta, true) . ($registration ? '<td width="10" style="font-size:0">&nbsp;</td>' . $button($registration, 'Zur Anmeldung', false) : '') . '</tr></table>', 'padding:22px 32px 8px 32px');
         if (is_email(get_post_meta((int)get_post_meta($id, '_kn_org', true), '_kn_email', true))) { $html .= $row('<p style="margin:0;' . $font . ';font-size:14px;color:' . $muted . '">Antworten auf diese E-Mail gehen direkt an ' . esc_html($org_name) . '.</p>', 'padding:14px 32px 0 32px'); }
-        $html .= '<tr><td style="padding:24px 0 0 0"></td></tr><tr><td bgcolor="#ede6d9" style="background:#ede6d9;padding:20px 32px;' . $font . ';font-size:13px;line-height:1.55;color:' . $muted . ';border-radius:0 0 14px 14px">Absender: ' . esc_html(false !== stripos($org_name, 'KonstAnth') ? $org_name : $org_name . ' über KonstAnth') . '<br>' . nl2br(esc_html($s['postal_address'])) . '<br>Sie erhalten diese E-Mail, weil Sie Neuigkeiten dieser Einrichtung oder dieses Themas abonniert und bestätigt haben.<br><a href="' . esc_url(self::link('manage')) . '" style="color:' . $ink . '">Abonnements verwalten</a> · <a href="{{ unsubscribe }}" style="color:' . $ink . '">Alle E-Mails abbestellen</a></td></tr>';
+        $html .= '<tr><td style="padding:24px 0 0 0"></td></tr><tr><td bgcolor="#ede6d9" style="background:#ede6d9;padding:20px 32px;' . $font . ';font-size:13px;line-height:1.55;color:' . $muted . ';border-radius:0 0 14px 14px">Absender: ' . esc_html(false !== stripos($org_name, 'KonstAnth') ? $org_name : $org_name . ' über KonstAnth') . '<br>' . nl2br(esc_html($s['postal_address'])) . '<br>Sie erhalten diese E-Mail, weil Sie Neuigkeiten dieser Einrichtung, dieses Themas oder aller Einrichtungen abonniert und bestätigt haben.<br><a href="' . esc_url(self::link('manage')) . '" style="color:' . $ink . '">Abonnements verwalten</a> · <a href="{{ unsubscribe }}" style="color:' . $ink . '">Alle E-Mails abbestellen</a></td></tr>';
         return $html . '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
     }
 
@@ -498,9 +511,33 @@ class KN_Mail {
 
     public static function detect_page() {
         global $wpdb;
-        $id = (int)$wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type='page' AND post_status='publish' AND (post_content LIKE '%[konstanth_newsletter%' OR post_content LIKE '%wp:konstanth/newsletter%') ORDER BY ID LIMIT 1");
+        // A dedicated subscription page beats the front page, which often carries the form too; the front page is the fallback.
+        $front = get_option('show_on_front') === 'page' ? (int)get_option('page_on_front') : 0;
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT ID,post_content FROM {$wpdb->posts} WHERE post_type='page' AND post_status='publish' AND (post_content LIKE '%%[konstanth_newsletter%%' OR post_content LIKE '%%wp:konstanth/newsletter%%') ORDER BY CASE WHEN ID=%d THEN 1 ELSE 0 END, ID", $front));
+        $id = 0;
+        foreach ((array)$rows as $row) { if (self::general_form($row->post_content)) { $id = (int)$row->ID; break; } }
         if ($id) { update_option('kn_newsletter_page', $id, false); } else { delete_option('kn_newsletter_page'); }
         return $id;
+    }
+
+    /** Only the general form shows confirmation and management; a form of one institution never becomes the subscription page. */
+    public static function general_form($content) {
+        $content = (string)$content;
+        if (preg_match_all('/' . get_shortcode_regex(['konstanth_newsletter']) . '/', $content, $found, PREG_SET_ORDER)) {
+            foreach ($found as $m) {
+                if ($m[1] === '[' && $m[6] === ']') { continue; }
+                $atts = shortcode_parse_atts($m[3]);
+                if (!is_array($atts) || (!absint($atts['org'] ?? 0) && !absint($atts['institution'] ?? 0))) { return true; }
+            }
+        }
+        $walk = static function ($blocks) use (&$walk) {
+            foreach ((array)$blocks as $block) {
+                if (($block['blockName'] ?? '') === 'konstanth/newsletter' && !absint($block['attrs']['institution'] ?? 0)) { return true; }
+                if (!empty($block['innerBlocks']) && $walk($block['innerBlocks'])) { return true; }
+            }
+            return false;
+        };
+        return $walk(parse_blocks($content));
     }
 
     public static function page_saved($id, $post) {
@@ -537,6 +574,10 @@ class KN_Mail {
         $html .= '<form class="kn-newsletter-form" method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_subscribe"><input type="hidden" name="kn_ts" value="' . esc_attr(self::form_stamp()) . '">';
         $html .= '<div><h2 class="kn-section-title">Neuigkeiten per E-Mail</h2><p class="kn-form-note">Die Anmeldung wird erst aktiv, wenn Sie den Link in der Bestätigungsmail anklicken.</p></div>';
         $html .= '<div><label class="kn-field-label" for="' . esc_attr($email_id) . '">E-Mail-Adresse</label><input id="' . esc_attr($email_id) . '" class="kn-input" type="email" name="email" maxlength="190" autocomplete="email" required></div>';
+        // Only the general form offers "everything"; a form for one institution stays scoped to it.
+        if (!$org && $institutions) {
+            $html .= '<fieldset class="kn-filter-group" data-kn-filter-group="all"><legend>Alles auf einmal</legend><div class="kn-check-list">' . self::chip('all', '1', 'Alles erhalten') . '</div><p class="kn-form-note">Veranstaltungen, Stellenangebote und Nachrichten aller Einrichtungen, auch der künftigen. Themen und Einrichtungen müssen Sie dann nicht mehr auswählen.</p></fieldset>';
+        }
         if ($themes) {
             $html .= '<fieldset class="kn-filter-group" data-kn-filter-group="topics"><legend>Veranstaltungen zu Themen, aus allen Einrichtungen</legend><div class="kn-check-list">';
             foreach ($themes as $term) { $html .= self::chip('topic_ids[]', (int)$term->term_id, $term->name, 'kn-term-' . (int)$term->term_id); }
@@ -653,9 +694,16 @@ class KN_Mail {
         $types = array_values(array_intersect(array_keys(self::topics()), array_map('sanitize_key', (array)wp_unslash($_POST['topics'] ?? []))));
         $themes = [];
         foreach (array_unique(array_map('absint', (array)($_POST['topic_ids'] ?? []))) as $term_id) { if ($term_id && self::valid_audience(0, self::topic_key($term_id))) { $themes[] = $term_id; } }
+        // "Everything" covers every other choice, so those are dropped instead of stored as overlapping subscriptions.
+        $all = !empty($_POST['all']);
+        if ($all) { $orgs = []; $types = []; $themes = []; }
         $scoped = $orgs && $types;
-        if (!is_email($email) || strlen($email)>190 || count($orgs)>20 || (!$scoped && !$themes) || ($orgs && !$types) || empty($_POST['consent'])) { self::screen('Anmeldung','<p>Bitte prüfen Sie E-Mail-Adresse, Ihre Auswahl (Themen oder Einrichtungen mit Inhaltsart, höchstens 20 Einrichtungen) und die Einwilligung.</p>',400); return; }
+        if (!is_email($email) || strlen($email)>190 || count($orgs)>20 || (!$all && !$scoped && !$themes) || ($orgs && !$types) || empty($_POST['consent'])) { self::screen('Anmeldung','<p>Bitte prüfen Sie E-Mail-Adresse, Ihre Auswahl („Alles erhalten“, Themen oder Einrichtungen mit Inhaltsart, höchstens 20 Einrichtungen) und die Einwilligung.</p>',400); return; }
         $names = []; $audiences = [];
+        if ($all) {
+            $names[] = 'alle Veranstaltungen, Stellenangebote und Nachrichten aller Einrichtungen';
+            foreach (array_keys(self::topics()) as $type) { $audiences[] = [0, $type]; }
+        }
         foreach ($orgs as $org) {
             $institution = get_post($org);
             if (!$institution || $institution->post_type !== 'kn_institution' || $institution->post_status !== 'publish' || !empty($institution->post_password)) { self::screen('Anmeldung','<p>Eine ausgewählte Einrichtung ist derzeit nicht öffentlich verfügbar.</p>',400); return; }
@@ -797,7 +845,7 @@ class KN_Mail {
         echo '<li><strong>Verbindung prüfen</strong> (Kasten „Stand“). Meldet Brevo „HTTP 401“, ist der Schlüssel falsch oder bei Brevo die IP-Sperre aktiv: Dann unter „Sicherheit“ → „Autorisierte IP-Adressen“ die IP Ihres Servers freigeben.</li>';
         echo '<li><strong>Live schalten:</strong> „Newsletter grundsätzlich aktivieren“ anhaken, „Testmodus“ abhaken und speichern. Danach tragen Sie sich selbst auf der Anmeldeseite ein und testen eine Rundmail.</li></ol>';
         echo '<p class="description">Die Menünamen bei Brevo können sich ändern; im Zweifel in der Brevo-Hilfe nach dem Begriff suchen.</p>';
-        echo '<h3>Was Sie in Brevo nicht einrichten müssen</h3><p>Keine Formulare, keine Listen und keine Kategorien. Die Anmeldung läuft über den Baustein „KonstAnth: Rundmail-Anmeldung“ auf Ihrer Website, mit Bestätigungsmail (Double-Opt-in). Leser wählen dort Themen und Einrichtungen. Die Themen pflegen Sie unter „Kategorien & Farben“; KonstAnth legt die passenden Listen im Ordner selbst an und hält sie aktuell.</p></section>';
+        echo '<h3>Was Sie in Brevo nicht einrichten müssen</h3><p>Keine Formulare, keine Listen und keine Kategorien. Die Anmeldung läuft über den Baustein „KonstAnth: Rundmail-Anmeldung“ auf Ihrer Website, mit Bestätigungsmail (Double-Opt-in). Leser wählen dort Themen, Einrichtungen oder „Alles erhalten“. Die Themen pflegen Sie unter „Kategorien & Farben“; KonstAnth legt die passenden Listen im Ordner selbst an und hält sie aktuell.</p></section>';
         $checks = ['API-Schlüssel gespeichert' => $key !== '', 'Absenderadresse eingetragen' => (bool) is_email($s['sender_email']), 'Absendername eingetragen' => trim((string) $s['sender_name']) !== '', 'Postanschrift eingetragen' => trim((string) $s['postal_address']) !== '', 'Ordner-ID eingetragen' => (int) $s['folder_id'] > 0, 'Seite mit dem Baustein „Rundmail-Anmeldung“ gefunden' => (bool) self::page_url()];
         echo '<section class="kn-admin-panel"><h2>Stand</h2><p><strong>' . esc_html($state) . '</strong></p><ul class="kn-brevo-checks">';
         foreach ($checks as $label => $ok) { echo '<li class="' . ($ok ? 'is-ok' : 'is-missing') . '"><span aria-hidden="true">' . ($ok ? '✓' : '–') . '</span> ' . esc_html($label) . '<span class="screen-reader-text">' . ($ok ? ': erledigt' : ': fehlt noch') . '</span></li>'; }
@@ -814,11 +862,11 @@ class KN_Mail {
         foreach (['sender_email'=>'Verifizierte Absenderadresse','sender_name'=>'Absendername','folder_id'=>'Brevo Ordner-ID'] as $field=>$label) {
             echo '<tr><th><label for="kn-' . esc_attr($field) . '">' . esc_html($label) . '</label></th><td><input class="regular-text" id="kn-' . esc_attr($field) . '" name="' . esc_attr($field) . '" type="' . ($field === 'folder_id' ? 'number" min="1' : ($field === 'sender_email' ? 'email' : 'text')) . '" value="' . esc_attr($s[$field]) . '"><p class="description">' . esc_html($hints[$field]) . '</p></td></tr>';
         }
-        echo '<tr><th><label for="kn-address">Postanschrift für E-Mail-Fußzeilen</label></th><td><textarea id="kn-address" name="postal_address" rows="4" class="large-text">' . esc_textarea($s['postal_address']) . '</textarea><p class="description">Pflichtangabe in jeder Rundmail, meist die Anschrift aus dem Impressum.</p></td></tr><tr><th>Freigabe</th><td><label><input type="checkbox" name="enabled" value="1" ' . checked(!empty($s['enabled']), true, false) . '> Newsletter grundsätzlich aktivieren</label><br><label><input type="checkbox" name="test_mode" value="1" ' . checked(!empty($s['test_mode']),true,false) . '> Testmodus: keine E-Mails und keine automatischen Aufrufe bei Brevo</label></td></tr><tr><th>Rundmails von Einrichtungen</th><td><label><input type="checkbox" name="require_approval" value="1" ' . checked(!empty($s['require_approval']),true,false) . '> brauchen meine Freigabe, bevor sie versendet werden</label><p class="description">Unabhängig davon geht pro Einrichtung höchstens eine Rundmail pro Tag hinaus. Einzelne Einrichtungen sperren Sie im jeweiligen Institutionsprofil.</p></td></tr><tr><th>Beim Löschen des Plugins</th><td><label><input type="checkbox" name="delete_on_uninstall" value="1" ' . checked((bool)get_option('kn_delete_on_uninstall'), true, false) . '> alle KonstAnth-Daten entfernen</label><p class="description">Standardmäßig bleiben Inhalte, Kategorien und Abonnements erhalten, wenn das Plugin gelöscht wird. Mit diesem Häkchen werden beim Löschen (nicht beim Deaktivieren) alle Veranstaltungen, Stellen, Nachrichten, Einrichtungen, Kategorien, Abonnements und Einstellungen endgültig entfernt. Bilder in der Mediathek, Benutzerkonten und Daten bei Brevo bleiben bestehen.</p></td></tr><tr><th>Seite für Anmeldung und Bestätigung</th><td>' . (self::page_url() ? '<a href="' . esc_url(self::page_url()) . '">' . esc_html(self::page_url()) . '</a><p class="description">Bestätigungs- und Verwaltungsschritte erscheinen auf dieser Seite in Ihrem Theme.</p>' : '<p class="description">Noch keine veröffentlichte Seite mit dem Baustein „Rundmail-Anmeldung“ gefunden. Legen Sie eine Seite an (zum Beispiel „Rundmail“) und setzen Sie den Baustein ein. Bis dahin erscheinen Bestätigungen als schlichte WordPress-Seite.</p>') . '</td></tr></table>';
+        echo '<tr><th><label for="kn-address">Postanschrift für E-Mail-Fußzeilen</label></th><td><textarea id="kn-address" name="postal_address" rows="4" class="large-text">' . esc_textarea($s['postal_address']) . '</textarea><p class="description">Pflichtangabe in jeder Rundmail, meist die Anschrift aus dem Impressum.</p></td></tr><tr><th>Freigabe</th><td><label><input type="checkbox" name="enabled" value="1" ' . checked(!empty($s['enabled']), true, false) . '> Newsletter grundsätzlich aktivieren</label><br><label><input type="checkbox" name="test_mode" value="1" ' . checked(!empty($s['test_mode']),true,false) . '> Testmodus: keine E-Mails und keine automatischen Aufrufe bei Brevo</label></td></tr><tr><th>Rundmails von Einrichtungen</th><td><label><input type="checkbox" name="require_approval" value="1" ' . checked(!empty($s['require_approval']),true,false) . '> brauchen meine Freigabe, bevor sie versendet werden</label><p class="description">Unabhängig davon geht pro Einrichtung höchstens eine Rundmail pro Tag hinaus. Einzelne Einrichtungen sperren Sie im jeweiligen Institutionsprofil.</p></td></tr><tr><th>Beim Löschen des Plugins</th><td><label><input type="checkbox" name="delete_on_uninstall" value="1" ' . checked((bool)get_option('kn_delete_on_uninstall'), true, false) . '> alle KonstAnth-Daten entfernen</label><p class="description">Standardmäßig bleiben Inhalte, Kategorien und Abonnements erhalten, wenn das Plugin gelöscht wird. Mit diesem Häkchen werden beim Löschen (nicht beim Deaktivieren) alle Veranstaltungen, Stellen, Nachrichten, Einrichtungen, Kategorien, Abonnements und Einstellungen endgültig entfernt. Bilder in der Mediathek, Benutzerkonten und Daten bei Brevo bleiben bestehen.</p></td></tr><tr><th>Seite für Anmeldung und Bestätigung</th><td>' . (self::page_url() ? '<a href="' . esc_url(self::page_url()) . '">' . esc_html(self::page_url()) . '</a><p class="description">Bestätigungs- und Verwaltungsschritte erscheinen auf dieser Seite in Ihrem Theme.</p>' : '<p class="description">Noch keine veröffentlichte Seite mit dem Baustein „Rundmail-Anmeldung“ ohne gewählte Einrichtung gefunden. Legen Sie eine Seite an (zum Beispiel „Rundmail“) und setzen Sie den Baustein ein. Bis dahin erscheinen Bestätigungen als schlichte WordPress-Seite.</p>') . '</td></tr></table>';
         submit_button('Einstellungen speichern');
-        echo '</form></section><section class="kn-admin-panel"><h2>Betrieb</h2><ol><li>Im Testmodus die Mailvorschau an eigenen Inhalten prüfen.</li><li>Live-Versand bewusst freigeben; danach echte Anmeldung und Abmeldung an einer eigenen Adresse testen.</li><li>Für verlässliche Zeitfenster beim Hoster einen Server-Cron alle fünf Minuten einrichten. WordPress-Cron hängt sonst von Seitenaufrufen ab; Zustellung ist keine minutengenaue Garantie.</li></ol><p>Pro Einrichtung und Thema legt KonstAnth eine eigene Liste an. Nutzen Sie diese Listen nur für KonstAnth; sie werden vor jeder Rundmail mit den bestätigten Abonnements abgeglichen. Globale Brevo-Sperren werden nicht aufgehoben. Die allgemeine Brevo-Abmeldung im E-Mail-Fuß beendet E-Mails des gesamten Brevo-Kontos; der Verwaltungslink erlaubt einzelne Abonnements.</p><p>Verzögerung: „Nach 24 Stunden“ zählt ab dem Veröffentlichungszeitpunkt des Eintrags, auch wenn die Rundmail erst später gewählt wird. Bearbeiten löst keinen zweiten Versand aus. Ein Testlauf kann nur unter „Rundmails“ ausdrücklich erneut eingeplant werden.</p></section><section class="kn-admin-panel"><h2>Listen nach unklarer API-Antwort zuordnen</h2><p>Falls eine Listenanlage unterbrochen wurde, zuerst in Brevo nach „KonstAnth ID Thema“ suchen. Erst dann die vorhandene Listen-ID eintragen. Dadurch wird keine neue Kampagne gesendet.</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_mail_action"><input type="hidden" name="operation" value="map_list">';
+        echo '</form></section><section class="kn-admin-panel"><h2>Betrieb</h2><ol><li>Im Testmodus die Mailvorschau an eigenen Inhalten prüfen.</li><li>Live-Versand bewusst freigeben; danach echte Anmeldung und Abmeldung an einer eigenen Adresse testen.</li><li>Für verlässliche Zeitfenster beim Hoster einen Server-Cron alle fünf Minuten einrichten. WordPress-Cron hängt sonst von Seitenaufrufen ab; Zustellung ist keine minutengenaue Garantie.</li></ol><p>Pro Einrichtung und Thema legt KonstAnth eine eigene Liste an, dazu für „Alles erhalten“ je eine Liste pro Inhaltsart. Nutzen Sie diese Listen nur für KonstAnth; sie werden vor jeder Rundmail mit den bestätigten Abonnements abgeglichen. Globale Brevo-Sperren werden nicht aufgehoben. Die allgemeine Brevo-Abmeldung im E-Mail-Fuß beendet E-Mails des gesamten Brevo-Kontos; der Verwaltungslink erlaubt einzelne Abonnements.</p><p>Verzögerung: „Nach 24 Stunden“ zählt ab dem Veröffentlichungszeitpunkt des Eintrags, auch wenn die Rundmail erst später gewählt wird. Bearbeiten löst keinen zweiten Versand aus. Ein Testlauf kann nur unter „Rundmails“ ausdrücklich erneut eingeplant werden.</p></section><section class="kn-admin-panel"><h2>Listen nach unklarer API-Antwort zuordnen</h2><p>Falls eine Listenanlage unterbrochen wurde, zuerst in Brevo nach der Liste suchen. Die Namen lauten zum Beispiel „KonstAnth 12 kn_event“ (Einrichtung 12, Veranstaltungen), „KonstAnth Thema 5“ oder für „Alles erhalten“ „KonstAnth Alle kn_event“, „KonstAnth Alle kn_job“ und „KonstAnth Alle kn_news“. Erst dann die vorhandene Listen-ID eintragen; dadurch wird keine Kampagne gesendet. Bis dahin schlagen Rundmails fehl, die diese Liste brauchen, bei „Alles erhalten“ also alle Rundmails dieser Art. Danach unter „Rundmails“ mit „Ausdrücklich erneut einplanen“ neu einplanen.</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_mail_action"><input type="hidden" name="operation" value="map_list">';
         wp_nonce_field('kn_mail_action');
-        echo '<p><label>Einrichtungs-ID (0 für Themenlisten) <input name="org_id" type="number" min="0" required></label> <label>Thema <select name="topic">';
+        echo '<p><label>Einrichtungs-ID (0 für Themenlisten und „Alles erhalten“) <input name="org_id" type="number" min="0" required></label> <label>Thema <select name="topic">';
         foreach(self::topics() as $k=>$v) { echo '<option value="' . esc_attr($k) . '">' . esc_html($v) . '</option>'; }
         if (class_exists('KN_Categories')) { foreach (KN_Categories::terms('kn_topic') as $term) { echo '<option value="' . esc_attr(self::topic_key($term->term_id)) . '">Themenliste: ' . esc_html($term->name) . '</option>'; } }
         echo '</select></label> <label>Brevo Listen-ID <input name="list_id" type="number" min="1" required></label></p>';
@@ -890,9 +938,10 @@ class KN_Mail {
         $jobs = self::table('jobs'); $sub = self::table('subscribers');
         $where = $admin ? '' : $wpdb->prepare(' WHERE org_id=%d', $org);
         $rows = $wpdb->get_results("SELECT * FROM $jobs" . $where . ' ORDER BY id DESC LIMIT 100');
-        $counts = $wpdb->get_results("SELECT topic,status,COUNT(*) AS n FROM $sub" . $where . ' GROUP BY topic,status');
+        // "Everything" subscriptions (org 0 with a content type) are counted apart from the institution subscriptions of the same type.
+        $counts = $wpdb->get_results("SELECT topic,status,CASE WHEN org_id=0 THEN 1 ELSE 0 END AS all_orgs,COUNT(*) AS n FROM $sub" . $where . ' GROUP BY topic,status,all_orgs');
         echo '<div class="wrap"><h1>Rundmails</h1><p><strong>' . (self::is_live() ? 'Live-Versand freigegeben' : 'Testbetrieb: kein externer Versand') . '</strong></p><p>„An Brevo übergeben“ bestätigt die Annahme durch den Versanddienst, nicht die Zustellung im Postfach. Unklare API-Antworten werden nie automatisch wiederholt.</p><h2>Abonnements</h2><ul>';
-        foreach ($counts as $c) { echo '<li>' . esc_html((self::topic_term($c->topic) ? self::topic_label(0, $c->topic) : (self::topics()[$c->topic] ?? $c->topic)) . ' / ' . (['active'=>'aktiv','pending'=>'unbestätigt','unsubscribed'=>'beendet'][$c->status] ?? $c->status)) . ': ' . (int)$c->n . '</li>'; }
+        foreach ($counts as $c) { echo '<li>' . esc_html((self::topic_term($c->topic) || ((int)$c->all_orgs && self::is_all(0, $c->topic)) ? self::topic_label(0, $c->topic) : ($admin ? 'Einzelne Einrichtungen – ' : '') . (self::topics()[$c->topic] ?? $c->topic)) . ' / ' . (['active'=>'aktiv','pending'=>'unbestätigt','unsubscribed'=>'beendet'][$c->status] ?? $c->status)) . ': ' . (int)$c->n . '</li>'; }
         echo '</ul><p>Einrichtungszugänge sehen ausschließlich zusammengefasste Zahlen ihrer eigenen Einrichtung.</p><h2>Letzte Versandaufträge</h2><table class="widefat striped"><thead><tr><th>Inhalt</th><th>Geplant</th><th>Status</th><th>Aktion</th></tr></thead><tbody>';
         $labels = ['approval'=>'Wartet auf Freigabe','pending'=>'Geplant','sending'=>'In Verarbeitung','sent'=>'An Brevo übergeben','dry_run'=>'Testlauf beendet','failed'=>'Fehlgeschlagen','cancelled'=>'Beendet / abgebrochen','unknown'=>'Unklar: bitte in Brevo prüfen'];
         foreach ($rows as $row) {
@@ -984,7 +1033,7 @@ class KN_Mail {
         $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE email=%s",$email)); $retained=false; $removed=false;
         foreach($rows as $r) {
             $wpdb->update($t,['status'=>'unsubscribed','updated_at'=>time()],['id'=>(int)$r->id]);
-            // Institution lists live in post meta, theme lists in term meta; both must be cleaned at the provider.
+            // Institution lists live in post meta, theme lists in term meta, "everything" lists in an option; all must be cleaned at the provider.
             if (self::stored_list((int)$r->org_id, $r->topic) && !self::is_live()) { $retained=true; continue; }
             $result=self::remove_from_list($r->org_id,$r->topic,[$email]);
             if (is_wp_error($result)) { $retained=true; continue; }

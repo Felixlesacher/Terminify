@@ -196,7 +196,7 @@ class KN_Guide {
 <li><strong>Prüfen:</strong> Siehe <a href="#kn-pruefen">Prüfen und veröffentlichen</a>.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
-<p>Über der Nachricht steht auf der Website der Name Ihrer Einrichtung. Die Rundmail geht an alle, die Ihre Einrichtung abonniert haben.</p>
+<p>Über der Nachricht steht auf der Website der Name Ihrer Einrichtung. Die Rundmail geht an alle, die Ihre Einrichtung abonniert haben, und an alle, die „Alles erhalten“ gewählt haben.</p>
 </details>
 </section>
 
@@ -232,9 +232,9 @@ class KN_Guide {
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
 <ul class="kn-guide-list">
-<li><strong>Wer sie bekommt:</strong> alle, die Ihre Einrichtung abonniert und das Abo bestätigt haben. Bei Veranstaltungen auch alle, die eines der gewählten Themen abonniert haben.</li>
+<li><strong>Wer sie bekommt:</strong> alle, die Ihre Einrichtung abonniert und das Abo bestätigt haben. Bei Veranstaltungen auch alle, die eines der gewählten Themen abonniert haben. Dazu kommen alle, die „Alles erhalten“ gewählt haben.</li>
 <li><strong>Vorschau:</strong> Der Knopf „So sieht die Rundmail aus“ zeigt die Mail, sobald der Eintrag einmal gespeichert ist. Gezeigt wird der zuletzt gespeicherte Stand.</li>
-<li><strong>Eine pro Tag:</strong> Pro Einrichtung geht höchstens eine Rundmail am Tag hinaus. Weitere folgen am nächsten Morgen um 8 Uhr.</li>
+<li><strong>Eine pro Tag:</strong> Pro Einrichtung geht höchstens eine Rundmail am Tag hinaus. Weitere folgen am nächsten Morgen um 8 Uhr. Wer „Alles erhalten“ gewählt hat, bekommt deshalb an manchen Tagen mehrere Rundmails von verschiedenen Einrichtungen.</li>
 <li><strong>Freigabe:</strong> Je nach Einstellung der Plattform prüft ein Administrator die Rundmail vorher. Unter „Rundmails“ steht dann „Wartet auf Freigabe“.</li>
 <li><strong>Nachträgliche Änderungen</strong> lösen keine zweite Rundmail aus. Stellen Sie vor dem Versand auf „Keine“ zurück, wird die geplante Mail gestoppt.</li>
 <li><strong>Nicht verschickt</strong> werden Mails zu abgesagten oder schon begonnenen Veranstaltungen und zu abgelaufenen Stellen.</li>
@@ -395,11 +395,11 @@ class KN_Guide {
 <li>Erzeugen Sie bei Brevo einen API-Schlüssel und einen Ordner, zum Beispiel „KonstAnth“.</li>
 <li>Tragen Sie unter „Brevo &amp; Versand“ API-Schlüssel, Absenderadresse, Absendername, Ordner-ID und Postanschrift ein und speichern Sie.</li>
 <li>Klicken Sie auf „Verbindung prüfen“. Der Kasten „Stand“ zeigt, was noch fehlt.</li>
-<li>Legen Sie eine Seite „Rundmail“ mit dem Baustein „KonstAnth: Rundmail-Anmeldung“ an.</li>
+<li>Legen Sie eine Seite „Rundmail“ mit dem Baustein „KonstAnth: Rundmail-Anmeldung“ an, ohne eine Einrichtung zu wählen.</li>
 <li>Schalten Sie live: „Newsletter grundsätzlich aktivieren“ an, „Testmodus“ aus, speichern. Testen Sie dann mit einer eigenen Adresse.</li>
 </ol>
 <details class="kn-guide-more"><summary>Mehr dazu</summary>
-<p class="kn-guide-tip">In Brevo brauchen Sie keine Formulare, Listen oder Kategorien. Leser melden sich auf Ihrer Website an und wählen dort Themen und Einrichtungen. KonstAnth legt die passenden Listen bei Brevo selbst an.</p>
+<p class="kn-guide-tip">In Brevo brauchen Sie keine Formulare, Listen oder Kategorien. Leser melden sich auf Ihrer Website an und wählen dort Themen, Einrichtungen oder „Alles erhalten“. KonstAnth legt die passenden Listen bei Brevo selbst an.</p>
 <ul class="kn-guide-list">
 <li><strong>Freigabe:</strong> Ist unter „Brevo &amp; Versand“ der Punkt „Rundmails von Einrichtungen brauchen meine Freigabe“ an, warten diese Rundmails unter <a href="<?php echo $page( 'kn-mail' ); ?>">Rundmails</a> auf Ihr „Freigeben“ oder „Abbrechen“.</li>
 <li><strong>Testbetrieb:</strong> Nach der Installation geht keine Mail hinaus. Schalten Sie den Livebetrieb erst ein, wenn Brevo, Absenderadresse und Rechtliches fertig sind. Offene Aufträge aus dem Testbetrieb werden dabei nicht verschickt.</li>
