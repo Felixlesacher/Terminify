@@ -442,7 +442,8 @@ class KN_Mail {
             // The network itself is not "Netzwerk KonstAnth über KonstAnth".
             $name = $institution ? trim(substr(wp_strip_all_tags($institution->post_title), 0, 60)) : '';
             $sender = $institution ? (false !== stripos($name, 'KonstAnth') ? $name : $name . ' über KonstAnth') : $s['sender_name'];
-            $payload = ['name'=>'KonstAnth #' . (int)$job->post_id . ' Auftrag #' . (int)$job->id, 'subject'=>wp_strip_all_tags($p->post_title), 'sender'=>['email'=>$s['sender_email'], 'name'=>$sender], 'htmlContent'=>self::email_html($job->post_id), 'recipients'=>['listIds'=>array_values(array_unique($list_ids))], 'tag'=>'kn-' . (int)$job->id];
+            // No "tag": Brevo refuses campaign tags without a paid plan (HTTP 405 method_not_allowed); the name identifies the job.
+            $payload = ['name'=>'KonstAnth #' . (int)$job->post_id . ' Auftrag #' . (int)$job->id, 'subject'=>wp_strip_all_tags($p->post_title), 'sender'=>['email'=>$s['sender_email'], 'name'=>$sender], 'htmlContent'=>self::email_html($job->post_id), 'recipients'=>['listIds'=>array_values(array_unique($list_ids))]];
             if (is_email($reply)) { $payload['replyTo'] = $reply; }
             $r = self::api('POST', 'emailCampaigns', $payload);
             if (is_wp_error($r)) { self::finish($job->id, !empty($r->get_error_data()['ambiguous']) ? 'unknown' : 'failed', $r->get_error_code(), self::error_detail($r)); continue; }

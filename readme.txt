@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,6 +119,9 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.8.2 =
+* Fixed: Rundmails failed on Brevo's free plan with HTTP 405 ("You are not allowed to avail tag option for your campaign"). Campaigns are now created without the "tag" field; the campaign name ("KonstAnth #<entry> Auftrag #<job>") still identifies the job.
 
 = 1.8.1 =
 * Changed: confirmation, management and result pages of the Rundmail subscription open at their box. Links in confirmation and management mails carry the anchor "#kn-rundmail", and the page scrolls to the box by itself (instantly, and only if the box is not already in the upper half of the window), also for links from older mails and when the form sits far down the front page. Without a box the general form carries the anchor, so "Zurück zur Anmeldung" returns to it.
