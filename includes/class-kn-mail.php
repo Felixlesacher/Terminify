@@ -8,6 +8,10 @@ class KN_Mail {
     const TIME_BUDGET = 20;
     // Brevo list IDs of the "everything" subscriptions (org 0 with a content type), keyed by content type.
     const ALL_LISTS = 'kn_brevo_all_lists';
+    /** Anchor of the confirmation and management box; links in mails and redirects jump there. */
+    const JUMP = 'kn-rundmail';
+    /** One anchor per page: a second newsletter block on the same page shows its box without it. */
+    private static $jump_used = false;
     private static $run_started = 0;
 
     public function __construct() {
@@ -84,13 +88,15 @@ class KN_Mail {
 
     public static function error_text($code) {
         $texts = ['kn_brevo_401'=>'Brevo hat die Anfrage abgelehnt (HTTP 401): API-Schlüssel ungültig oder die IP-Adresse des Webservers ist in Brevo nicht freigegeben (Brevo → Sicherheit → Autorisierte IP-Adressen).', 'rate_limited'=>'Brevo meldet zu viele Anfragen. Der Auftrag wird automatisch später fortgesetzt.', 'time_budget'=>'Der Listenabgleich wird im nächsten Lauf fortgesetzt.', 'no_active_subscribers'=>'Keine bestätigten Abonnements für diesen Inhalt.', 'before_go_live'=>'Im Testbetrieb angelegt; beim Wechsel in den Livebetrieb nicht automatisch versendet.', 'kn_transport'=>'Antwort des Versanddienstes unklar.', 'worker_interrupted'=>'Verarbeitung unterbrochen; bitte in Brevo prüfen.', 'campaign_id_missing'=>'Brevo hat keine Kampagnen-ID geliefert; bitte in Brevo prüfen.', 'campaign_not_persisted'=>'Kampagnen-ID konnte nicht gespeichert werden; bitte in Brevo prüfen.', 'unpublished_before_dispatch'=>'Der Inhalt war vor dem Versand nicht mehr öffentlich.', 'daily_limit'=>'Diese Einrichtung hat heute schon eine Rundmail versendet; der Auftrag ist auf den nächsten Morgen verschoben.', 'admin_cancelled'=>'Von einem Administrator abgebrochen.', 'kn_list_provisioning'=>'Die Brevo-Liste wird gerade angelegt oder muss nach einer unklaren Antwort in Brevo geprüft und unter „Brevo & Versand“ zugeordnet werden.', 'kn_list_unknown'=>'Brevo hat keine Listen-ID geliefert; bitte in Brevo prüfen.', 'kn_audience_limit'=>'Die Brevo-Liste ist für einen Lauf zu groß.', 'kn_topic'=>'Ungültige Abo-Zuordnung.', 'kn_mail_disabled'=>'Der Livebetrieb ist nicht freigegeben.'];
-        return $texts[$code] ?? $code;
+        if (isset($texts[$code])) { return $texts[$code]; }
+        if (!preg_match('/^kn_brevo_(\d{3})$/D', (string)$code, $m)) { return $code; }
+        return (int)$m[1] >= 500 ? 'Brevo meldet einen Fehler auf seiner Seite (HTTP ' . $m[1] . ').' : 'Brevo hat die Anfrage abgelehnt (HTTP ' . $m[1] . ').';
     }
 
     /** Administrators see failed service mails; the log never stores recipient addresses. */
-    public static function log_error($context, $code) {
+    public static function log_error($context, $code, $detail = '') {
         $log = (array)get_option('kn_mail_errors', []);
-        array_unshift($log, ['time'=>time(), 'context'=>sanitize_key($context), 'code'=>substr(sanitize_text_field((string)$code), 0, 100)]);
+        array_unshift($log, ['time'=>time(), 'context'=>sanitize_key($context), 'code'=>substr(sanitize_text_field((string)$code), 0, 100), 'detail'=>self::clean_detail($detail)]);
         update_option('kn_mail_errors', array_slice($log, 0, 20), false);
     }
 
@@ -172,6 +178,7 @@ class KN_Mail {
             status varchar(20) NOT NULL DEFAULT 'pending',
             campaign_id bigint(20) unsigned NOT NULL DEFAULT 0,
             error_code varchar(100) NOT NULL DEFAULT '',
+            error_detail varchar(255) NOT NULL DEFAULT '',
             created_at bigint(20) unsigned NOT NULL,
             updated_at bigint(20) unsigned NOT NULL,
             PRIMARY KEY  (id),
@@ -265,12 +272,41 @@ class KN_Mail {
         $args = ['method'=>$method, 'timeout'=>25, 'redirection'=>0, 'headers'=>['api-key'=>$s['api_key'], 'Accept'=>'application/json', 'Content-Type'=>'application/json']];
         if ($body !== null) { $args['body'] = wp_json_encode($body); }
         $r = wp_remote_request('https://api.brevo.com/v3/' . ltrim($path, '/'), $args);
-        if (is_wp_error($r)) { return new WP_Error('kn_transport', 'Antwort des Versanddienstes unklar.', ['ambiguous'=>$method !== 'GET']); }
+        if (is_wp_error($r)) { return new WP_Error('kn_transport', 'Antwort des Versanddienstes unklar.', ['ambiguous'=>$method !== 'GET', 'detail'=>self::clean_detail($r->get_error_message())]); }
         $code = wp_remote_retrieve_response_code($r);
         if ((int)$code === 429) { return new WP_Error('rate_limited', self::error_text('rate_limited'), ['http'=>429, 'ambiguous'=>false]); }
-        if ($code < 200 || $code >= 300) { return new WP_Error('kn_brevo_' . $code, (int)$code === 401 ? self::error_text('kn_brevo_401') : 'Brevo hat die Anfrage abgelehnt (HTTP ' . (int)$code . ').', ['http'=>$code, 'ambiguous'=>$method !== 'GET' && $code >= 500]); }
+        if ($code < 200 || $code >= 300) { return new WP_Error('kn_brevo_' . $code, self::error_text('kn_brevo_' . (int)$code), ['http'=>$code, 'ambiguous'=>$method !== 'GET' && $code >= 500, 'detail'=>self::brevo_reason(wp_remote_retrieve_body($r))]); }
         $data = json_decode(wp_remote_retrieve_body($r), true);
         return is_array($data) ? $data : [];
+    }
+
+    /** Brevo explains a refusal in the answer ("message", "code"); administrators see that reason instead of a bare status number. */
+    public static function brevo_reason($body) {
+        $data = json_decode((string)$body, true);
+        if (!is_array($data)) { return self::clean_detail($body); }
+        $message = is_scalar($data['message'] ?? null) ? (string)$data['message'] : '';
+        $code = is_scalar($data['code'] ?? null) ? (string)$data['code'] : '';
+        return self::clean_detail($message . ($code !== '' && $code !== $message ? ($message !== '' ? ' (' . $code . ')' : $code) : ''));
+    }
+
+    /** Plain text of at most 200 characters; e-mail addresses are masked, because the job list and the error log never store recipients. */
+    public static function clean_detail($text) {
+        // Error pages of proxies carry scripts and styles: their content goes first, then every tag becomes a space,
+        // so "<h1>Forbidden</h1><p>by proxy</p>" keeps its words apart.
+        $text = (string)preg_replace('@<(script|style)\b[^>]*>.*?</\1\s*>@is', ' ', substr((string)$text, 0, 20000));
+        $text = wp_strip_all_tags((string)preg_replace('/<[^>]*>/', ' ', $text));
+        // Invalid UTF-8 (e.g. a Latin-1 proxy page) loses only the broken bytes, not the whole message.
+        if (function_exists('wp_scrub_utf8')) { $text = wp_scrub_utf8($text); } elseif (function_exists('mb_scrub')) { $text = mb_scrub($text, 'UTF-8'); }
+        $text = trim((string)preg_replace('/\s+/u', ' ', $text));
+        // Short before masking, so long tokens cannot exhaust the regex; addresses also appear URL-encoded (contacts/leserin%40…).
+        $text = function_exists('mb_substr') ? mb_substr($text, 0, 2000) : substr($text, 0, 2000);
+        $text = (string)preg_replace('/[^\s@<>()"\[\]\/,;:=]+(?:@|%40)[a-z0-9-]+(?:\.[a-z0-9-]+)+/iu', '[E-Mail-Adresse]', $text);
+        return function_exists('mb_substr') ? mb_substr($text, 0, 200) : substr($text, 0, 200);
+    }
+
+    private static function error_detail($error) {
+        $data = is_wp_error($error) ? $error->get_error_data() : null;
+        return is_array($data) && isset($data['detail']) ? (string)$data['detail'] : '';
     }
 
     private static function list_id($org, $topic) {
@@ -371,6 +407,8 @@ class KN_Mail {
         foreach ($jobs as $job) {
             $locked = $wpdb->query($wpdb->prepare("UPDATE $t SET status='sending',updated_at=%d WHERE id=%d AND status='pending'", time(), $job->id));
             if ($locked !== 1) { continue; }
+            // A new attempt starts without the reason of an earlier one (separate statement, see finish()).
+            $wpdb->update($t, ['error_detail'=>''], ['id'=>(int)$job->id], ['%s'], ['%d']);
             if (!self::eligible($job->post_id) || (int)get_post_meta($job->post_id, '_kn_org', true) !== (int)$job->org_id) { self::finish($job->id, 'cancelled'); continue; }
             if (!self::is_live()) { self::finish($job->id, 'dry_run'); continue; }
             // At most one campaign per institution and calendar day; later ones move to the next morning.
@@ -382,7 +420,7 @@ class KN_Mail {
             // The institution's own list, the "everything" list of this content type and one list per theme of an event; Brevo delivers each address once.
             $audiences = [[(int)$job->org_id, $job->topic], [0, $job->topic]];
             if ($job->topic === 'kn_event') { foreach (self::event_topics($job->post_id) as $term_id) { $audiences[] = [0, self::topic_key($term_id)]; } }
-            $list_ids = []; $paused = false; $failed = '';
+            $list_ids = []; $paused = false; $failed = ''; $failed_detail = '';
             foreach ($audiences as $audience_key) {
                 $audience = self::sync_audience($audience_key[0], $audience_key[1]);
                 if (is_wp_error($audience) && in_array($audience->get_error_code(), ['rate_limited', 'time_budget'], true)) {
@@ -390,11 +428,11 @@ class KN_Mail {
                     $wpdb->update($t, ['status'=>'pending', 'error_code'=>$audience->get_error_code(), 'due_at'=>time() + ($audience->get_error_code() === 'rate_limited' ? 300 : 60), 'updated_at'=>time()], ['id'=>(int)$job->id], ['%s','%s','%d','%d'], ['%d']);
                     $paused = true; break;
                 }
-                if (is_wp_error($audience)) { $failed = $audience->get_error_code(); break; }
+                if (is_wp_error($audience)) { $failed = $audience->get_error_code(); $failed_detail = self::error_detail($audience); break; }
                 if ($audience['count']) { $list_ids[] = (int)$audience['id']; }
             }
             if ($paused) { break; }
-            if ($failed) { self::finish($job->id, 'failed', $failed); continue; }
+            if ($failed) { self::finish($job->id, 'failed', $failed, $failed_detail); continue; }
             if (!$list_ids) { self::finish($job->id, 'cancelled', 'no_active_subscribers'); continue; }
             // Recheck publication immediately before producing a campaign.
             if (!self::eligible($job->post_id)) { self::finish($job->id, 'cancelled'); continue; }
@@ -407,14 +445,14 @@ class KN_Mail {
             $payload = ['name'=>'KonstAnth #' . (int)$job->post_id . ' Auftrag #' . (int)$job->id, 'subject'=>wp_strip_all_tags($p->post_title), 'sender'=>['email'=>$s['sender_email'], 'name'=>$sender], 'htmlContent'=>self::email_html($job->post_id), 'recipients'=>['listIds'=>array_values(array_unique($list_ids))], 'tag'=>'kn-' . (int)$job->id];
             if (is_email($reply)) { $payload['replyTo'] = $reply; }
             $r = self::api('POST', 'emailCampaigns', $payload);
-            if (is_wp_error($r)) { self::finish($job->id, !empty($r->get_error_data()['ambiguous']) ? 'unknown' : 'failed', $r->get_error_code()); continue; }
+            if (is_wp_error($r)) { self::finish($job->id, !empty($r->get_error_data()['ambiguous']) ? 'unknown' : 'failed', $r->get_error_code(), self::error_detail($r)); continue; }
             if (empty($r['id'])) { self::finish($job->id, 'unknown', 'campaign_id_missing'); continue; }
             $campaign = (int)$r['id'];
             $saved = $wpdb->update($t, ['campaign_id'=>$campaign, 'updated_at'=>time()], ['id'=>(int)$job->id, 'status'=>'sending'], ['%d','%d'], ['%d','%s']);
             if ($saved !== 1) { self::finish($job->id, 'unknown', 'campaign_not_persisted'); continue; }
             if (!self::eligible($job->post_id)) { self::finish($job->id, 'cancelled', 'unpublished_before_dispatch'); continue; }
             $r = self::api('POST', 'emailCampaigns/' . $campaign . '/sendNow');
-            if (is_wp_error($r)) { self::finish($job->id, !empty($r->get_error_data()['ambiguous']) ? 'unknown' : 'failed', $r->get_error_code()); continue; }
+            if (is_wp_error($r)) { self::finish($job->id, !empty($r->get_error_data()['ambiguous']) ? 'unknown' : 'failed', $r->get_error_code(), self::error_detail($r)); continue; }
             self::finish($job->id, 'sent');
         }
         // Expired unconfirmed requests contain no established subscription and are discarded.
@@ -422,9 +460,11 @@ class KN_Mail {
         $wpdb->query($wpdb->prepare("DELETE FROM $sub WHERE status='pending' AND token_expires<%d AND token_expires>0", time()-604800));
     }
 
-    private static function finish($id, $status, $error='') {
+    private static function finish($id, $status, $error='', $detail='') {
         global $wpdb;
         $wpdb->update(self::table('jobs'), ['status'=>$status,'error_code'=>substr(sanitize_text_field($error),0,100),'updated_at'=>time()], ['id'=>(int)$id], ['%s','%s','%d'], ['%d']);
+        // Separate statement: the status above must never depend on the newer column.
+        $wpdb->update(self::table('jobs'), ['error_detail'=>self::clean_detail($detail)], ['id'=>(int)$id], ['%s'], ['%d']);
     }
 
     /** Design „Farbstimmungen“ as an Outlook-safe table layout with inline styles; never includes internal notes. */
@@ -546,9 +586,11 @@ class KN_Mail {
 
     private static function link($state, $token = '') {
         $page = self::page_url();
-        if ($state === 'confirm') { return $page ? add_query_arg('kn_confirm', $token, $page) : add_query_arg(['action'=>'kn_confirm','token'=>$token], admin_url('admin-post.php')); }
-        if ($state === 'preferences') { return $page ? add_query_arg('kn_manage', $token, $page) : add_query_arg(['action'=>'kn_preferences','token'=>$token], admin_url('admin-post.php')); }
-        return add_query_arg('kn_newsletter', 'manage', $page ?: home_url('/'));
+        // On the hosting page the box often sits far below the fold; the anchor takes the reader straight to it.
+        $jump = '#' . self::JUMP;
+        if ($state === 'confirm') { return $page ? add_query_arg('kn_confirm', $token, $page) . $jump : add_query_arg(['action'=>'kn_confirm','token'=>$token], admin_url('admin-post.php')); }
+        if ($state === 'preferences') { return $page ? add_query_arg('kn_manage', $token, $page) . $jump : add_query_arg(['action'=>'kn_preferences','token'=>$token], admin_url('admin-post.php')); }
+        return add_query_arg('kn_newsletter', 'manage', $page ?: home_url('/')) . $jump;
     }
 
     private static function chip($name, $value, $label, $class = '', $checked = false) {
@@ -571,7 +613,10 @@ class KN_Mail {
         static $instance = 0; $instance++; $email_id = 'kn-nl-email-' . $instance;
         $html = $open;
         if ($preview) { $html .= '<p class="kn-notice" role="status">Vorschau für Administratoren: Der Newsletter ist im Testbetrieb. Besucher sehen nur einen Hinweis; Anmeldungen sind noch nicht möglich.</p>'; }
-        $html .= '<form class="kn-newsletter-form" method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_subscribe"><input type="hidden" name="kn_ts" value="' . esc_attr(self::form_stamp()) . '">';
+        // Without a box the general form takes the anchor, so "Zurück zur Anmeldung" and expired result links land on it; it never scrolls by itself.
+        $anchor = '';
+        if (!$org && !self::$jump_used) { self::$jump_used = true; $anchor = ' id="' . self::JUMP . '"'; }
+        $html .= '<form class="kn-newsletter-form"' . $anchor . ' method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_subscribe"><input type="hidden" name="kn_ts" value="' . esc_attr(self::form_stamp()) . '">';
         $html .= '<div><h2 class="kn-section-title">Neuigkeiten per E-Mail</h2><p class="kn-form-note">Die Anmeldung wird erst aktiv, wenn Sie den Link in der Bestätigungsmail anklicken.</p></div>';
         $html .= '<div><label class="kn-field-label" for="' . esc_attr($email_id) . '">E-Mail-Adresse</label><input id="' . esc_attr($email_id) . '" class="kn-input" type="email" name="email" maxlength="190" autocomplete="email" required></div>';
         // Only the general form offers "everything"; a form for one institution stays scoped to it.
@@ -605,12 +650,26 @@ class KN_Mail {
     private static function page_state() {
         if (isset($_GET['kn_nl']) && is_scalar($_GET['kn_nl'])) {
             $state = get_transient('kn_nl_' . preg_replace('/[^a-f0-9]/', '', (string)$_GET['kn_nl']));
-            if (is_array($state)) { return '<div class="kn-confirm"><h2>' . esc_html($state['title']) . '</h2>' . wp_kses_post($state['html']) . '<p><a href="' . esc_url(remove_query_arg('kn_nl')) . '">Zurück zur Anmeldung</a></p></div>'; }
+            if (is_array($state)) { return self::state_box('<h2>' . esc_html($state['title']) . '</h2>' . wp_kses_post($state['html']) . '<p><a href="' . esc_url(remove_query_arg('kn_nl')) . '#' . self::JUMP . '">Zurück zur Anmeldung</a></p>'); }
         }
-        if (isset($_GET['kn_confirm']) && is_scalar($_GET['kn_confirm'])) { return '<div class="kn-confirm">' . self::confirm_view(sanitize_text_field(wp_unslash($_GET['kn_confirm']))) . '</div>'; }
-        if (isset($_GET['kn_manage']) && is_scalar($_GET['kn_manage'])) { return '<div class="kn-confirm">' . self::preferences_view(sanitize_text_field(wp_unslash($_GET['kn_manage']))) . '</div>'; }
-        if (isset($_GET['kn_newsletter']) && sanitize_key(wp_unslash($_GET['kn_newsletter'])) === 'manage') { return '<div class="kn-confirm">' . (self::is_live() ? self::manage_request_form() : '<p>Der Newsletter ist derzeit nicht aktiv.</p>') . '</div>'; }
+        if (isset($_GET['kn_confirm']) && is_scalar($_GET['kn_confirm'])) { return self::state_box(self::confirm_view(sanitize_text_field(wp_unslash($_GET['kn_confirm'])))); }
+        if (isset($_GET['kn_manage']) && is_scalar($_GET['kn_manage'])) { return self::state_box(self::preferences_view(sanitize_text_field(wp_unslash($_GET['kn_manage'])))); }
+        if (isset($_GET['kn_newsletter']) && sanitize_key(wp_unslash($_GET['kn_newsletter'])) === 'manage') { return self::state_box(self::is_live() ? self::manage_request_form() : '<p>Der Newsletter ist derzeit nicht aktiv.</p>'); }
         return '';
+    }
+
+    /**
+     * The first box of a page carries the anchor of the mail links and data-kn-jump, so frontend.js scrolls to it
+     * (also for links from older mails without the anchor and on a home page with the form far down).
+     * The script itself is loaded by KN_Frontend::portal(), like for every KonstAnth block.
+     */
+    private static function state_box($inner) {
+        $attributes = '';
+        if (!self::$jump_used) {
+            self::$jump_used = true;
+            $attributes = ' id="' . self::JUMP . '" tabindex="-1" data-kn-jump';
+        }
+        return '<div class="kn-confirm"' . $attributes . '>' . $inner . '</div>';
     }
 
     private static function manage_request_form() {
@@ -628,7 +687,7 @@ class KN_Mail {
         if (isset($_GET['kn_newsletter']) && sanitize_key(wp_unslash($_GET['kn_newsletter'])) === 'manage' && !$page) {
             self::screen('Abonnements verwalten', self::is_live() ? self::manage_request_form() : '<p>Der Newsletter ist derzeit nicht aktiv.</p>');
         }
-        if ($page && isset($_GET['kn_newsletter']) && !is_page((int)get_option('kn_newsletter_page'))) { wp_safe_redirect(add_query_arg('kn_newsletter', 'manage', $page)); exit; }
+        if ($page && isset($_GET['kn_newsletter']) && !is_page((int)get_option('kn_newsletter_page'))) { wp_safe_redirect(add_query_arg('kn_newsletter', 'manage', $page) . '#' . self::JUMP); exit; }
     }
 
     private static function screen($title, $html, $status=200) {
@@ -636,7 +695,7 @@ class KN_Mail {
         if ($page) {
             $key = bin2hex(random_bytes(12));
             set_transient('kn_nl_' . $key, ['title'=>$title, 'html'=>$html], 10 * MINUTE_IN_SECONDS);
-            wp_safe_redirect(add_query_arg('kn_nl', $key, $page)); exit;
+            wp_safe_redirect(add_query_arg('kn_nl', $key, $page) . '#' . self::JUMP); exit;
         }
         nocache_headers();
         header('Referrer-Policy: no-referrer');
@@ -725,7 +784,7 @@ class KN_Mail {
         }
         if ($pending) {
             $sent = self::service_mail($email,'Bitte bestätigen Sie Ihr Abonnement – KonstAnth','<p>Sie haben Neuigkeiten angefordert: ' . esc_html(implode(', ', $names)) . '.</p><p><a href="' . esc_url(self::link('confirm', $token)) . '">Ausgewählte Abonnements bestätigen</a></p><p>Dieser Link ist 48 Stunden gültig. Ohne Bestätigung werden Sie nicht angemeldet. Falls Sie dies nicht angefordert haben, ignorieren Sie diese Nachricht.</p>');
-            if (is_wp_error($sent)) { self::log_error('confirmation', $sent->get_error_code()); }
+            if (is_wp_error($sent)) { self::log_error('confirmation', $sent->get_error_code(), self::error_detail($sent)); }
         }
         self::screen('Anmeldung',$generic);
     }
@@ -783,7 +842,7 @@ class KN_Mail {
             if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $sub WHERE email=%s LIMIT 1",$email))) {
                 $token = self::new_manage_token($email);
                 $sent = self::service_mail($email,'Ihre Abonnements verwalten – KonstAnth','<p><a href="' . esc_url(self::link('preferences', $token)) . '">Abonnements verwalten</a></p><p>Der persönliche Link ist eine Stunde gültig. Geben Sie ihn nicht weiter. Falls Sie ihn nicht angefordert haben, ignorieren Sie diese Nachricht.</p>');
-                if (is_wp_error($sent)) { self::log_error('manage', $sent->get_error_code()); }
+                if (is_wp_error($sent)) { self::log_error('manage', $sent->get_error_code(), self::error_detail($sent)); }
             }
         }
         self::screen('Abonnements',$generic);
@@ -946,7 +1005,8 @@ class KN_Mail {
         $labels = ['approval'=>'Wartet auf Freigabe','pending'=>'Geplant','sending'=>'In Verarbeitung','sent'=>'An Brevo übergeben','dry_run'=>'Testlauf beendet','failed'=>'Fehlgeschlagen','cancelled'=>'Beendet / abgebrochen','unknown'=>'Unklar: bitte in Brevo prüfen'];
         foreach ($rows as $row) {
             $p = get_post($row->post_id);
-            echo '<tr><td>' . esc_html($p ? $p->post_title : 'Gelöschter Inhalt') . '<br><small>Auftrag #' . (int)$row->id . ($admin && $row->campaign_id ? ' · Brevo #' . (int)$row->campaign_id : '') . '</small></td><td>' . esc_html(wp_date('d.m.Y H:i',(int)$row->due_at)) . '</td><td>' . esc_html($labels[$row->status] ?? $row->status) . ($row->error_code ? '<br><small>' . esc_html(self::error_text($row->error_code)) . '</small>' : '') . '</td><td>';
+            $detail = $admin && in_array($row->status, ['failed', 'unknown'], true) ? (string)($row->error_detail ?? '') : '';
+            echo '<tr><td>' . esc_html($p ? $p->post_title : 'Gelöschter Inhalt') . '<br><small>Auftrag #' . (int)$row->id . ($admin && $row->campaign_id ? ' · Brevo #' . (int)$row->campaign_id : '') . '</small></td><td>' . esc_html(wp_date('d.m.Y H:i',(int)$row->due_at)) . '</td><td>' . esc_html($labels[$row->status] ?? $row->status) . ($row->error_code ? '<br><small>' . esc_html(self::error_text($row->error_code)) . '</small>' : '') . ($detail !== '' ? '<br><small class="kn-mail-detail">Fehlermeldung: ' . esc_html($detail) . '</small>' : '') . '</td><td>';
             if ($p && ($admin || KN_Core::can_manage($p->ID))) {
                 $url = wp_nonce_url(add_query_arg(['action'=>'kn_mail_preview','post_id'=>$p->ID],admin_url('admin-post.php')),'kn_mail_preview_' . $p->ID);
                 echo '<a target="_blank" rel="noopener" href="' . esc_url($url) . '">Vorschau</a> ';
@@ -967,7 +1027,7 @@ class KN_Mail {
             $errors = (array)get_option('kn_mail_errors', []);
             if ($errors) {
                 echo '<h2>Fehlgeschlagene Service-Mails</h2><ul>';
-                foreach ($errors as $e) { echo '<li>' . esc_html(wp_date('d.m.Y H:i', (int)$e['time']) . ' · ' . ($e['context'] === 'confirmation' ? 'Bestätigungsmail' : 'Verwaltungslink') . ' · ' . self::error_text($e['code'])) . '</li>'; }
+                foreach ($errors as $e) { echo '<li>' . esc_html(wp_date('d.m.Y H:i', (int)$e['time']) . ' · ' . ($e['context'] === 'confirmation' ? 'Bestätigungsmail' : 'Verwaltungslink') . ' · ' . self::error_text($e['code']) . (!empty($e['detail']) ? ' Fehlermeldung: ' . $e['detail'] : '')) . '</li>'; }
                 echo '</ul><p>Empfängeradressen werden hier bewusst nicht gespeichert.</p>';
             }
             echo '<p><a href="' . esc_url(admin_url('admin.php?page=kn-settings')) . '">Versand konfigurieren</a></p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="kn_mail_action"><input type="hidden" name="operation" value="run">' . wp_nonce_field('kn_mail_action','_wpnonce',true,false) . '<p><button class="button" type="submit">Fällige Warteschlange jetzt verarbeiten</button></p></form><p>Bei „Unklar“ oder vorhandener Brevo-Kampagnen-ID erfolgt keine Wiederholung. Suchen Sie den Auftrag in Brevo. Dort kann eine bereits erzeugte Kampagne manuell geprüft und freigegeben werden.</p>';

@@ -111,7 +111,28 @@
       boxes.forEach((box) => drawFlyer(pdfjs, box).catch(() => { box.hidden = true; }));
     }).catch(() => {});
   };
-  const start = () => { initialize(); syncChips(); summarize(); drawPdfFlyers(); };
+  // Confirmation, management and result boxes of the newsletter often sit far down the page (on the home page
+  // near its end). Links from mails carry the anchor; older links and the result pages are scrolled here.
+  const jumpToNewsletterBox = () => {
+    const box = document.querySelectorAll('.kn-confirm[data-kn-jump]')[0];
+    if (!box || box.dataset.knJumped) return;
+    box.dataset.knJumped = 'true';
+    // Scripts delayed until the first interaction (caching plugins) find a reader who already scrolls: leave them there.
+    if (window.scrollY > 0 && window.location.hash !== '#kn-rundmail') return;
+    // A box already in the upper half of the window stays where it is, so the site header remains visible.
+    const needed = () => { const top = box.getBoundingClientRect().top; return top < 0 || top > window.innerHeight / 2; };
+    // Instant even if the theme sets smooth scrolling: a long animated jump on arrival helps nobody.
+    const show = () => { if (!needed()) return; try { box.scrollIntoView({ block: 'start', behavior: 'instant' }); } catch (error) { box.scrollIntoView(true); } };
+    show();
+    // Keyboard and screen reader users start in the box; browsers without focus options may scroll a little more.
+    box.focus({ preventScroll: true });
+    // Pictures above the box may load later and push it down; until the reader scrolls, it is brought back once.
+    let moved = false;
+    const stop = () => { moved = true; };
+    ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((type) => window.addEventListener(type, stop, { passive: true, once: true }));
+    window.addEventListener('load', () => { if (!moved) show(); }, { once: true });
+  };
+  const start = () => { initialize(); syncChips(); summarize(); drawPdfFlyers(); jumpToNewsletterBox(); };
   document.addEventListener('change', (event) => { if (event.target.closest('.kn-portal .kn-filter-details')) summarize(); });
   document.addEventListener('click', (event) => { if (event.target.closest('.kn-portal [data-kn-check]')) { syncChips(); summarize(); } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

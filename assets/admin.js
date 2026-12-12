@@ -272,7 +272,7 @@
       { key: 'themen', name: 'Themen', question: 'Zu welchen Themen passt die Veranstaltung?', hint: 'Wählen Sie ein bis drei Themen. Danach suchen die Besucher, und wer ein Thema abonniert hat, bekommt die Rundmail.', parts: ['#kn-section-topics'], check: 'topics' },
       { key: 'bild', name: 'Bild und Flyer', question: 'Möchten Sie ein Bild oder einen Flyer zeigen?', hint: 'Beides ist freiwillig. Am besten wirkt ein Foto im Querformat. Einen Flyer können Sie als PDF hochladen.', parts: ['#postimagediv', '#kn-part-flyer'] },
       { key: 'eintritt', name: 'Eintritt und Anmeldung', question: 'Kostet die Veranstaltung Eintritt?', hint: 'Freiwillig. Braucht es eine Anmeldung über eine Internetseite, tragen Sie darunter deren Adresse ein.', parts: ['#kn-section-price', '#kn-part-registration'] },
-      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung oder eines der Themen abonniert haben. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
+      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung oder eines der Themen abonniert haben, und an alle mit „Alles erhalten“. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
       { key: 'pruefen', name: 'Prüfen', question: 'Stimmt alles?', hint: 'Hier stehen Ihre Angaben noch einmal. Mit „Ändern“ kommen Sie zum passenden Schritt.', summary: true, more: ['#kn-part-banner', '#kn-part-public-info', '#kn-internal', '#kn-part-cancelled'] }
     ],
     kn_job: [
@@ -282,14 +282,14 @@
       { key: 'frist', name: 'Frist', question: 'Bis wann kann man sich bewerben?', hint: 'Freiwillig.', parts: ['#kn-part-deadline'] },
       { key: 'bewerbung', name: 'Bewerbung', question: 'Wie bewirbt man sich?', hint: 'Zum Beispiel eine E-Mail-Adresse und eine Ansprechperson.', parts: ['#kn-part-application'] },
       { key: 'bild', name: 'Bild', question: 'Möchten Sie ein Bild zeigen?', hint: 'Freiwillig. Ein Foto im Querformat macht die Stelle sichtbarer.', parts: ['#postimagediv'] },
-      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung abonniert haben. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
+      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung abonniert haben, und an alle mit „Alles erhalten“. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
       { key: 'pruefen', name: 'Prüfen', question: 'Stimmt alles?', hint: 'Hier stehen Ihre Angaben noch einmal. Mit „Ändern“ kommen Sie zum passenden Schritt.', summary: true, more: [] }
     ],
     kn_news: [
       { key: 'titel', name: 'Überschrift', question: 'Wie lautet die Überschrift?', hint: 'Kurz und klar, zum Beispiel: Neue Räume für den Kindergarten.', parts: ['#titlediv', '#kn-part-org'], check: 'title' },
       { key: 'beschreibung', name: 'Text', question: 'Was möchten Sie mitteilen?', hint: 'Mit der Eingabetaste beginnt ein neuer Absatz.', parts: ['#postdivrich'] },
       { key: 'bild', name: 'Bild', question: 'Möchten Sie ein Bild zeigen?', hint: 'Freiwillig. Am besten wirkt ein Foto im Querformat.', parts: ['#postimagediv'] },
-      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung abonniert haben. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
+      { key: 'rundmail', name: 'Rundmail', question: 'Soll eine Rundmail verschickt werden?', hint: 'Sie geht an alle, die Ihre Einrichtung abonniert haben, und an alle mit „Alles erhalten“. Titel, Bild und Text kommen von selbst hinein.', parts: ['#kn-mail-box'] },
       { key: 'pruefen', name: 'Prüfen', question: 'Stimmt alles?', hint: 'Hier stehen Ihre Angaben noch einmal. Mit „Ändern“ kommen Sie zum passenden Schritt.', summary: true, more: [] }
     ]
   };

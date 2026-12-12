@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,6 +119,11 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.8.1 =
+* Changed: confirmation, management and result pages of the Rundmail subscription open at their box. Links in confirmation and management mails carry the anchor "#kn-rundmail", and the page scrolls to the box by itself (instantly, and only if the box is not already in the upper half of the window), also for links from older mails and when the form sits far down the front page. Without a box the general form carries the anchor, so "Zurück zur Anmeldung" returns to it.
+* Changed: when Brevo refuses a request or the connection fails, "Rundmails" shows the error message next to the failed job, and the list of failed service mails shows it too. E-mail addresses in it are masked, also URL-encoded ones. Other HTTP answers of Brevo get a readable text instead of the bare error code; answers from 500 up are called an error at Brevo. A new attempt starts without the message of an earlier one.
+* Changed: the "Rundmail" step of the input assistant and the Rundmail box name the readers who chose "Alles erhalten".
 
 = 1.8.0 =
 * New: subscription "Alles erhalten" in the general subscription form: all events, jobs and news of all institutions, including institutions added later. It is stored as three subscriptions (one per content type) that can be ended one by one; other choices in the same request are dropped because they are covered. Every Rundmail also goes to the matching "Alle Einrichtungen" list in Brevo; an address on several lists of one campaign still gets the mail once.
