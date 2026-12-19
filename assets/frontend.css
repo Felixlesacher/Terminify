@@ -91,18 +91,19 @@
 @container kn (min-width: 36rem) {
   .kn-portal .kn-filter-summary { display: none; }
 }
-@container kn (min-width: 48rem) {
-  .kn-portal .kn-filter-groups { column-gap: 1.5rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
 
 /*
  * Chips für Themen, Einrichtungen und Inhaltsarten: Text mittig. Beim Auswählen gleitet der Text nach links
  * und rechts erscheint das Häkchen. Die Checkbox bleibt bedienbar (Tastatur, Screenreader), sie ist nur optisch versteckt.
+ * Namen brechen zwischen Wörtern und nach einem Schrägstrich um (KN_Frontend::field_name). Mitten im Wort nur dann,
+ * wenn ein einzelnes Wort breiter ist als das ganze Feld; sonst ragte es über den Rand.
  */
-.kn-portal .kn-check-list { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); }
-.kn-portal .kn-check-list .kn-check { align-items: center; background: var(--kn-badge-bg, var(--kn-surface)); border: 1.5px solid var(--kn-field-border); border-radius: 999px; color: var(--kn-badge-ink, var(--kn-ink)); cursor: pointer; display: flex; font-size: .9375rem; font-weight: 600; gap: .35rem; line-height: 1.3; margin: 0; min-height: 44px; padding: .45rem .95rem; position: relative; transition: border-color .2s ease, box-shadow .2s ease; }
+.kn-portal .kn-check-list { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.kn-portal .kn-check-list + .kn-form-note { margin-top: .6rem; }
+.kn-portal .kn-together { display: inline-block; max-width: 100%; }
+.kn-portal .kn-check-list .kn-check { align-items: center; background: var(--kn-badge-bg, var(--kn-surface)); border: 1.5px solid var(--kn-field-border); border-radius: 28px; color: var(--kn-badge-ink, var(--kn-ink)); cursor: pointer; display: flex; font-size: .9375rem; font-weight: 600; gap: .35rem; line-height: 1.3; margin: 0; min-height: 44px; padding: .45rem .95rem; position: relative; transition: border-color .2s ease, box-shadow .2s ease; }
 .kn-portal .kn-check-list .kn-check::before { content: ""; flex: 1 1 0; transition: flex-grow .3s cubic-bezier(.2, .7, .2, 1); }
-.kn-portal .kn-check-list .kn-check > span { flex: 0 1 auto; hyphens: auto; overflow-wrap: break-word; text-align: center; }
+.kn-portal .kn-check-list .kn-check > span { flex: 0 1 auto; hyphens: manual; min-width: 0; overflow-wrap: anywhere; text-align: center; text-wrap: balance; }
 .kn-portal .kn-check-list .kn-check::after { content: "✓"; flex: 1 1 0; font-weight: 800; opacity: 0; text-align: end; transform: translateX(-.5rem) scale(.6); transition: opacity .2s ease .06s, transform .3s cubic-bezier(.2, .7, .2, 1); }
 .kn-portal .kn-check-list .kn-check input { height: 1px; margin: 0; opacity: 0; position: absolute; width: 1px; }
 .kn-portal .kn-check-list .kn-check:is(:has(input:checked), .is-checked) { border-color: var(--kn-ink); box-shadow: inset 0 0 0 1px var(--kn-ink); }
@@ -111,6 +112,11 @@
 .kn-portal .kn-check-list .kn-check:is(:has(input:checked), .is-checked)::after { opacity: 1; transform: none; }
 .kn-portal .kn-check-list .kn-check:is(:has(input:focus-visible), .has-focus) { outline: 3px solid var(--kn-focus); outline-offset: 2px; }
 .kn-portal .kn-check-list .kn-check:hover { border-color: var(--kn-ink); }
+/* Einrichtungen: Platz für zwei Zeilen, damit fast alle Felder gleich hoch sind. Im breiten Filter drei Spalten. */
+@container kn (min-width: 30rem) { .kn-portal [data-kn-filter-group="orgs"] .kn-check { min-height: 3.5rem; } }
+@container kn (min-width: 48rem) {
+  .kn-portal [data-kn-filter-group="orgs"] .kn-check-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 /* Einwilligung und Verwaltungsliste bleiben normale Checkboxen */
 .kn-portal :is(.kn-consent, .kn-manage-list) .kn-check { align-items: flex-start; cursor: pointer; display: flex; font-size: .9375rem; gap: .6rem; margin: 0; min-height: 32px; }
 .kn-portal :is(.kn-consent, .kn-manage-list) .kn-check input { accent-color: var(--kn-accent); flex: 0 0 20px; height: 20px; margin: .15rem 0 0; width: 20px; }

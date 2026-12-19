@@ -595,7 +595,7 @@ class KN_Mail {
     }
 
     private static function chip($name, $value, $label, $class = '', $checked = false) {
-        return '<label class="kn-check' . ($class ? ' ' . esc_attr($class) : '') . '"><input type="checkbox" name="' . esc_attr($name) . '" value="' . esc_attr($value) . '"' . ($checked ? ' checked' : '') . '><span>' . esc_html($label) . '</span></label>';
+        return '<label class="kn-check' . ($class ? ' ' . esc_attr($class) : '') . '"><input type="checkbox" name="' . esc_attr($name) . '" value="' . esc_attr($value) . '"' . ($checked ? ' checked' : '') . '><span>' . (class_exists('KN_Frontend') ? KN_Frontend::field_name($label) : esc_html($label)) . '</span></label>';
     }
 
     public static function subscribe_form($atts=[]) {

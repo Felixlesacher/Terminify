@@ -231,11 +231,24 @@ class KN_Frontend {
         return $html;
     }
 
+    /**
+     * Escaped name for a choice field: it may break after a slash ("Kreuzlingen/" + "Konstanz"), and a hyphenated
+     * name such as "Johannes-Hus-Zweig" moves to the next line as a whole, as long as it fits into one line.
+     */
+    public static function field_name($name) {
+        $html = '';
+        foreach (preg_split('~(\s+|/)~u', (string) $name, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: array((string) $name) as $part) {
+            if ($part === '/') { $html .= '/<wbr>'; continue; }
+            $html .= preg_match('/[^-]-[^-]/u', $part) ? '<span class="kn-together">' . esc_html($part) . '</span>' : esc_html($part);
+        }
+        return $html;
+    }
+
     private function checkboxes($key, $field, $label, $items, $selected, $id_field) {
         $html = '<fieldset class="kn-filter-group" data-kn-filter-group="' . esc_attr($field) . '"><legend>' . esc_html($label) . '</legend><div class="kn-check-actions" hidden><button type="button" data-kn-check="all">Alle</button><button type="button" data-kn-check="none">Keine</button></div><div class="kn-check-list">';
         foreach ($items as $item) {
             $id = (int) $item->$id_field; $name = $id_field === 'ID' ? $item->post_title : $item->name;
-            $html .= '<label class="kn-check' . ($id_field === 'ID' ? '' : ' kn-term-' . $id) . '"><input type="checkbox" name="' . esc_attr($key . '[' . $field . '][]') . '" value="' . esc_attr($id) . '"' . checked(in_array($id, $selected, true), true, false) . '><span>' . esc_html($name) . '</span></label>';
+            $html .= '<label class="kn-check' . ($id_field === 'ID' ? '' : ' kn-term-' . $id) . '"><input type="checkbox" name="' . esc_attr($key . '[' . $field . '][]') . '" value="' . esc_attr($id) . '"' . checked(in_array($id, $selected, true), true, false) . '><span>' . self::field_name($name) . '</span></label>';
         }
         if (!$items) { $html .= '<p class="kn-muted">Noch keine Einträge.</p>'; }
         return $html . '</div></fieldset>';

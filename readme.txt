@@ -4,7 +4,7 @@ Tags: events, institutions, newsletter, brevo, blocks
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.2
+Stable tag: 1.8.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,6 +119,10 @@ No. After activation the plugin is in test mode and sends no emails. Live sendin
 Not in this version. Use "Veranstaltung kopieren" in the step "Prüfen" (or "Duplizieren" in the list) to copy an event as a draft and adjust the date.
 
 == Changelog ==
+
+= 1.8.3 =
+* Changed: the choice fields for institutions and topics (Rundmail subscription and event filter) no longer divide words. Names break between words and after a slash, hyphenated names stay together while they fit into the line. The fields are wider, and institutions have room for two lines, so nearly all fields have the same height.
+* Changed: in the event filter the topics stand above the institutions, both over the full width.
 
 = 1.8.2 =
 * Fixed: Rundmails failed on Brevo's free plan with HTTP 405 ("You are not allowed to avail tag option for your campaign"). Campaigns are now created without the "tag" field; the campaign name ("KonstAnth #<entry> Auftrag #<job>") still identifies the job.
